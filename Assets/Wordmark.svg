@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 593 100" width="593" height="100">
+	<path fill="#20201E" transform="scale(1 0.95)" d="M0 2L24 2L49 76L74 2L97 2L61 100L36 100L0 2Z" fill-rule="evenodd"/>
+	<path fill="#20201E" transform="matrix(1 0 0 0.95 96 0)" d="M51 0C82 0 102 21 102 51C102 81 82 102 51 102C20 102 0 81 0 51C0 21 20 0 51 0ZM51 20C33 20 23 34 23 51C23 69 33 82 51 82C69 82 79 69 79 51C79 34 69 20 51 20Z" fill-rule="evenodd"/>
+	<path fill="#20201E" transform="matrix(1 0 0 0.95 202 0)" d="M95 38L72 38C70 26 61 20 49 20C32 20 23 33 23 51C23 70 32 82 49 82C62 82 70 75 73 63L96 63C93 87 75 102 49 102C19 102 0 82 0 51C0 21 19 0 49 0C75 0 92 14 95 38Z" fill-rule="evenodd"/>
+	<path fill="#20201E" transform="matrix(1 0 0 0.95 298 0)" d="M0 100L36 2L62 2L99 100L75 100L69 81L29 81L23 100L0 100ZM35 63L63 63L49 23L35 63Z" fill-rule="evenodd"/>
+	<path fill="#20201E" transform="matrix(1 0 0 0.95 402 0)" d="M0 2L22 2L22 80L70 80L70 100L0 100L0 2Z" fill-rule="evenodd"/>
+	<path fill="#20201E" transform="matrix(1 0 0 0.95 479 0)" d="M0 2L22 2L22 100L0 100L0 2Z" fill-rule="evenodd"/>
+	<path fill="#20201E" transform="matrix(1 0 0 0.95 509 0)" d="M82 32L60 32C59 22 52 18 41 18C31 18 25 22 25 28C25 35 35 37 49 40C71 45 84 51 84 70C84 90 67 102 43 102C16 102 1 90 0 68L22 68C23 79 32 84 44 84C55 84 62 80 62 73C62 66 53 64 38 61C17 57 3 51 3 31C3 12 20 0 42 0C66 0 80 12 82 32Z" fill-rule="evenodd"/>
+</svg>

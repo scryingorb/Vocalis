@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: vocalis-editor-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -39,16 +39,16 @@ jobs:
       - name: Inspect native layouts
         working-directory: build
         run: ./VocalisTests_artefacts/Release/VocalisTests.exe --ui-tests
-      - name: Run regression suite and verify VST3 bundle
-        run: ./tools/PackageRelease.ps1 -Destination dist/Vocalis-Editor-Review -BuildDirectory build
       - name: Save native editor renders
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Vocalis-Editor-Previews
+          name: Vocalis-Native-Layouts
           path: build/Vocalis-*.png
           if-no-files-found: warn
           retention-days: 14
+      - name: Run regression suite and verify VST3 bundle
+        run: ./tools/PackageRelease.ps1 -Destination dist/Vocalis-Editor-Review -BuildDirectory build
       - name: Save verified Windows build for review
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

@@ -1,141 +1,295 @@
 #include "PluginEditor.h"
+#include <BinaryData.h>
+
 using namespace VocalisTheme;
-namespace {
-juce::Rectangle<int> gridCell(juce::Rectangle<int> area,int index,int columns,int rows,int spacing=14)
+namespace
 {
-    const int w=(area.getWidth()-(columns-1)*spacing)/columns;
-    const int h=(area.getHeight()-(rows-1)*spacing)/rows;
-    return {area.getX()+(index%columns)*(w+spacing),area.getY()+(index/columns)*(h+spacing),w,h};
-}
-void labelledControl(juce::Rectangle<int> area,juce::Label& label,juce::Component& control)
-{
-    label.setBounds(area.removeFromTop(22));area.removeFromTop(3);control.setBounds(area);
-}
-}
-VocalisAudioProcessorEditor::VocalisAudioProcessorEditor(VocalisAudioProcessor& owner)
-    : AudioProcessorEditor(owner),processor(owner)
-{
-    setLookAndFeel(&lookAndFeel);
-    for(auto* panelComponent:{&tunePanel,&voicePanel,&humanizePanel,&presetPanel,&bottomPanel})addAndMakeVisible(*panelComponent);
-    const auto label=[this](juce::Label& l,const juce::String& text)
-    {
-        l.setText(text,juce::dontSendNotification);l.setFont(font(labelType,true));
-        l.setJustificationType(juce::Justification::centred);l.setInterceptsMouseClicks(false,false);addAndMakeVisible(l);
-    };
-    const auto attach=[this,&label](juce::Slider& slider,juce::Label& l,const char* id,const char* caption,const char* tip,bool rotary=false)
-    {
-        label(l,caption);slider.setName(caption);slider.setTooltip(tip);
-        if(!rotary){slider.setSliderStyle(juce::Slider::LinearHorizontal);slider.setTextBoxStyle(juce::Slider::TextBoxRight,false,74,26);slider.setNumDecimalPlacesToDisplay(1);}
-        auto* parameter=processor.parameters.getParameter(id);
-        slider.setDoubleClickReturnValue(true,parameter->convertFrom0to1(parameter->getDefaultValue()));
-        addAndMakeVisible(slider);sliderAttachments.push_back(std::make_unique<SliderAttachment>(processor.parameters,id,slider));
-    };
-    label(keyLabel,"Key");label(scaleLabel,"Scale");label(presetStatus,"Custom");presetStatus.setJustificationType(juce::Justification::centredRight);
-    keySelector.addItemList({"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"},1);
-    scaleSelector.addItemList({"Major","Minor","Chromatic"},1);
-    keySelector.setName("Key");scaleSelector.setName("Scale");
-    keySelector.setTooltip("Song tonic. Ignored in Chromatic; A4 = 440 Hz.");scaleSelector.setTooltip("Minor is natural minor.");
-    addAndMakeVisible(keySelector);addAndMakeVisible(scaleSelector);
-    keyAttachment=std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(processor.parameters,ParameterIDs::key,keySelector);
-    scaleAttachment=std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(processor.parameters,ParameterIDs::scale,scaleSelector);
-    const char* tuneIDs[]={ParameterIDs::correctionAmount,ParameterIDs::retuneSpeed,ParameterIDs::hardTune,ParameterIDs::noteTransition};
-    const char* tuneNames[]={"Correction","Retune","Natural / Hard","Note Transition"};
-    const char* tuneTips[]={"Correction strength. 0% disables automatic tuning.","Higher values tune faster: 250 ms to 4 ms, plus analysis response.","Natural at 0%; tight instantaneous correction at 100%. Humanize and Bloom can soften it.","Higher values confirm new target notes longer before switching."};
-    for(size_t i=0;i<tune.size();++i){attach(tune[i],tuneLabels[i],tuneIDs[i],tuneNames[i],tuneTips[i]);tune[i].setTextValueSuffix(" %");}
-    attach(pitch,voiceLabels[0],ParameterIDs::pitch,"Pitch","Manual transposition added after automatic correction. Semitones.",true);
-    attach(formant,voiceLabels[1],ParameterIDs::formantShift,"Formant","Base vocal resonance shift in semitones. Bloom adds up to +0.75 st.",true);
-    attach(preserve,voiceLabels[2],ParameterIDs::formantPreserve,"Formant Preserve","100% attempts to preserve formants against combined pitch movement.",true);
-    attach(bloom,voiceLabels[3],ParameterIDs::bloom,"Bloom",bloom.getTooltip().toRawUTF8(),true);
-    const char* humanizeIDs[]={ParameterIDs::humanize,ParameterIDs::vibratoPreserve,ParameterIDs::pitchDrift,ParameterIDs::transitionSmoothness};
-    const char* humanizeNames[]={"Humanize","Vibrato","Drift","Smoothness"};
-    const char* humanizeTips[]={"Base naturalness: soften centering, retain movement and ease transitions.","Preserve more existing vibrato. Does not generate vibrato.","Retain slow measured movement, bounded to four cents; no random pitch noise.","Ease retuning around note changes. Bloom can add effective smoothing."};
-    for(size_t i=0;i<humanize.size();++i)attach(humanize[i],humanizeLabels[i],humanizeIDs[i],humanizeNames[i],humanizeTips[i],true);
-    for(size_t i=0;i<presetButtons.size();++i)
-    {
-        presetButtons[i]=std::make_unique<PresetCapsule>(PresetManager::factory()[i].name);
-        presetButtons[i]->onClick=[this,i]{processor.presets.apply(i);timerCallback();};addAndMakeVisible(*presetButtons[i]);
-    }
-    attach(input,inputLabel,ParameterIDs::inputGain,"Input","Input gain for the processed branch; dB.");input.setTextValueSuffix(" dB");
-    attach(mix,mixLabel,ParameterIDs::dryWet,"Dry/Wet","Blend time-aligned dry and processed audio.");mix.setTextValueSuffix(" %");
-    attach(output,outputLabel,ParameterIDs::outputGain,"Output","Output gain after the dry/wet blend; dB.");output.setTextValueSuffix(" dB");
-    addAndMakeVisible(bypass);bypass.setTooltip("Bypass processing with the existing aligned delay and crossfade.");
-    bypassAttachment=std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(processor.parameters,ParameterIDs::bypass,bypass);
-    addAndMakeVisible(orb);addAndMakeVisible(logo);addAndMakeVisible(inputMeter);addAndMakeVisible(outputMeter);
-    // Stable musical Tab order, independent of resize geometry or child creation.
-    int focusOrder=1;
-    const auto focusable=[&focusOrder](juce::Component& control)
-    {
-        control.setWantsKeyboardFocus(true);
-        control.setExplicitFocusOrder(focusOrder++);
-    };
-    focusable(keySelector);focusable(scaleSelector);
-    for(auto& control:tune)focusable(control);
-    for(auto* control:std::array<juce::Component*,4>{{&pitch,&formant,&preserve,&bloom}})focusable(*control);
-    for(auto& control:humanize)focusable(control);
-    for(auto& control:presetButtons)focusable(*control);
-    focusable(input);focusable(mix);focusable(output);focusable(bypass);
-    setResizable(true,true);setResizeLimits(900,700,1600,1200);setSize(1120,900);
-    sendLookAndFeelChange(); // Refresh text boxes created before controls joined the editor.
-    timerCallback();startTimerHz(20);
-}
-VocalisAudioProcessorEditor::~VocalisAudioProcessorEditor(){stopTimer();setLookAndFeel(nullptr);}
-void VocalisAudioProcessorEditor::timerCallback()
-{
-    orb.setFrequency(processor.detectedPitchHz.load(std::memory_order_relaxed),processor.parameters.getRawParameterValue(ParameterIDs::correctionAmount)->load()>0);
-    inputMeter.setPeak(processor.inputPeak.exchange(0,std::memory_order_relaxed));
-    outputMeter.setPeak(processor.outputPeak.exchange(0,std::memory_order_relaxed));
-    const int active=processor.presets.activeIndex();
-    for(size_t i=0;i<presetButtons.size();++i)presetButtons[i]->setToggleState(active==int(i),juce::dontSendNotification);
-    presetStatus.setText(active<0?"Custom":PresetManager::factory()[size_t(active)].name,juce::dontSendNotification);
-}
-void VocalisAudioProcessorEditor::paint(juce::Graphics& g)
-{
-    auto r=getLocalBounds().toFloat();
-        juce::ColourGradient atmosphere(sky,0,0,paper,0,float(getHeight()),false);
-    atmosphere.addColour(.42,glass);atmosphere.addColour(.85,mint.interpolatedWith(paper,.72f));
-    g.setGradientFill(atmosphere);g.fillAll();
-    g.setGradientFill(juce::ColourGradient(aqua.withAlpha(.34f),r.getRight(),0,aqua.withAlpha(0.0f),r.getWidth()*.35f,r.getHeight()*.6f,true));g.fillAll();
-    g.setColour(juce::Colours::white.withAlpha(.22f));g.fillEllipse(r.getWidth()*.7f,-r.getHeight()*.25f,r.getWidth()*.5f,r.getWidth()*.5f);
-}
-void VocalisAudioProcessorEditor::resized()
-{
-    const bool compact=getHeight()<800;
-    const int layoutGap=compact?10:gap;
-    auto area=getLocalBounds().reduced(compact?12:inset);
-    const int bottomHeight=compact?90:96, presetHeight=compact?120:134;
-    constexpr int minimumPanelHeight=352;
-    // At minimum size, reclaim decorative header space so Tune's 26px value
-    // fields fit below their labels. The default and larger layouts are unchanged.
-    const int preferredHeaderHeight=juce::jlimit(160,230,int(getHeight()*.22));
-    const int availableHeaderHeight=area.getHeight()-bottomHeight-presetHeight-3*layoutGap-minimumPanelHeight;
-    headerBounds=area.removeFromTop(juce::jmax(0,juce::jmin(preferredHeaderHeight,availableHeaderHeight)));area.removeFromTop(layoutGap);
-    auto header = headerBounds;
-    orb.setBounds(header.removeFromRight(headerBounds.getHeight()));
-    // Reserve equal side widths so the brand stays centred in the window.
-    logo.setBounds(headerBounds.reduced(headerBounds.getHeight()+gap, 0));
-    bottomPanel.setBounds(area.removeFromBottom(bottomHeight));area.removeFromBottom(layoutGap);
-    presetPanel.setBounds(area.removeFromBottom(presetHeight));area.removeFromBottom(layoutGap);
-    tunePanel.setBounds(gridCell(area,0,3,1));voicePanel.setBounds(gridCell(area,1,3,1));humanizePanel.setBounds(gridCell(area,2,3,1));
-    auto tuning=tunePanel.contentBounds();auto selections=tuning.removeFromTop(60);tuning.removeFromTop(6);
-    labelledControl(gridCell(selections,0,2,1,10),keyLabel,keySelector);labelledControl(gridCell(selections,1,2,1,10),scaleLabel,scaleSelector);
-    for(size_t i=0;i<tune.size();++i)labelledControl(gridCell(tuning,int(i),1,4,5),tuneLabels[i],tune[i]);
-    std::array<juce::Component*,4> voice{{&pitch,&formant,&preserve,&bloom}};
-    for(size_t i=0;i<voice.size();++i)labelledControl(gridCell(voicePanel.contentBounds(),int(i),2,2,8),voiceLabels[i],*voice[i]);
-    for(size_t i=0;i<humanize.size();++i)labelledControl(gridCell(humanizePanel.contentBounds(),int(i),2,2,8),humanizeLabels[i],humanize[i]);
-    auto presetArea=presetPanel.contentBounds();
-    auto row=presetArea.removeFromTop((presetArea.getHeight()-4)/2);presetArea.removeFromTop(4);
-    for(size_t i=0;i<5;++i)presetButtons[i]->setBounds(gridCell(row,int(i),5,1,8));
-    presetArea.reduce((row.getWidth()/5)/2,0);
-    for(size_t i=5;i<9;++i)presetButtons[i]->setBounds(gridCell(presetArea,int(i-5),4,1,8));
-    auto status=presetPanel.getBounds().reduced(inset);status.setHeight(22);status.removeFromLeft(status.getWidth()/2);presetStatus.setBounds(status);
-    auto bottom=bottomPanel.contentBounds();bypass.setBounds(bottom.removeFromRight(110).reduced(0,10));bottom.removeFromRight(gap);
-    std::array<juce::Slider*,3> gains{{&input,&mix,&output}};std::array<juce::Label*,3> labels{{&inputLabel,&mixLabel,&outputLabel}};
-    for(int i=0;i<3;++i)
-    {
-        auto cell=gridCell(bottom,i,3,1,18);
-        if(i==0){inputMeter.setBounds(cell.removeFromLeft(20));cell.removeFromLeft(8);}
-        if(i==2){outputMeter.setBounds(cell.removeFromRight(20));cell.removeFromRight(8);}
-        labelledControl(cell,*labels[size_t(i)],*gains[size_t(i)]);
-    }
+constexpr int customId = 100;
+bool isGain(const StudioSlider& s) { return s.getComponentID()==ParameterIDs::inputGain || s.getComponentID()==ParameterIDs::outputGain; }
 }
 
+juce::String StudioSlider::getTextFromValue(double v)
+{
+    if (isGain(*this)) return signedValue(v," dB");
+    if (getComponentID()==ParameterIDs::pitch || getComponentID()==ParameterIDs::formantShift)
+        return signedValue(v," st");
+    return percent(v);
+}
+
+double StudioSlider::getValueFromText(const juce::String& s)
+{
+    const auto trimmed = s.trim().replaceCharacter(',', '.');
+    if (!trimmed.containsAnyOf("0123456789")) return getValue();
+    return trimmed.getDoubleValue();
+}
+
+bool StudioSlider::keyPressed(const juce::KeyPress& key)
+{
+    const int code=key.getKeyCode();
+    if (code==juce::KeyPress::returnKey) { showTextBox(); return true; }
+    if (key.getModifiers().isAnyModifierKeyDown() && !key.getModifiers().isShiftDown())
+        return juce::Slider::keyPressed(key);
+    const double step=key.getModifiers().isShiftDown() ? getInterval() : getMaximum()==100 ? 1.0 : 0.1;
+    double val=getValue();
+    if (code==juce::KeyPress::upKey || code==juce::KeyPress::rightKey) val+=step;
+    else if (code==juce::KeyPress::downKey || code==juce::KeyPress::leftKey) val-=step;
+    else if (code==juce::KeyPress::homeKey) val=getMinimum();
+    else if (code==juce::KeyPress::endKey) val=getMaximum();
+    else if (code==juce::KeyPress::pageUpKey) val+=10*step;
+    else if (code==juce::KeyPress::pageDownKey) val-=10*step;
+    else return juce::Slider::keyPressed(key);
+    const ScopedDragNotification gesture(*this);
+    setValue(val,juce::sendNotificationSync);
+    return true;
+}
+
+void StudioSlider::mouseDown(const juce::MouseEvent& e)
+{
+    if (isGain(*this) && e.x<22 && e.mods.isLeftButtonDown() && e.getNumberOfClicks()==1)
+    {
+        const ScopedDragNotification gesture(*this);
+        setValue(getValue()+(e.y<getHeight()/2 ? 0.5 : -0.5),juce::sendNotificationSync);
+    }
+    setMouseDragSensitivity(e.mods.isShiftDown()?2050:205);
+    juce::Slider::mouseDown(e);
+}
+
+void StudioSlider::mouseDrag(const juce::MouseEvent& e)
+{
+    setMouseDragSensitivity(e.mods.isShiftDown()?2050:205);
+    if (isHorizontal()) { juce::Slider::mouseDrag(e); return; }
+    const float dx = e.position.x-e.getMouseDownPosition().getX();
+    juce::Slider::mouseDrag(e.withNewPosition(juce::Point<float>(e.position.x-0.7f*dx,e.position.y)));
+}
+
+VocalisAudioProcessorEditor::VocalisAudioProcessorEditor(VocalisAudioProcessor& owner)
+    : AudioProcessorEditor(owner), processor(owner),
+      mark(juce::Drawable::createFromImageData(BinaryData::Bloom_svg,BinaryData::Bloom_svgSize)),
+      wordmark(juce::Drawable::createFromImageData(BinaryData::Wordmark_svg,BinaryData::Wordmark_svgSize))
+{
+    jassert(mark!=nullptr && wordmark!=nullptr);
+    setLookAndFeel(&lookAndFeel);
+    int order=0;
+    auto control=[&](juce::Component& c,const char* name)
+    {
+        c.setName(name);
+        c.setTitle(name);
+        c.setWantsKeyboardFocus(true);
+        c.setExplicitFocusOrder(++order);
+        addAndMakeVisible(c);
+    };
+
+    control(previous,"Previous preset");
+    control(preset,"Preset");
+    control(next,"Next preset");
+    for (size_t i=0;i<PresetManager::factoryCount;++i)
+        preset.addItem(PresetManager::factory()[i].name,int(i)+1);
+    preset.addItem("Custom",customId);
+    preset.setItemEnabled(customId,false);
+    preset.setTooltip("Recall a factory sound. Your song key and scale are kept.");
+    preset.onChange=[this]
+    {
+        const int selected = preset.getSelectedId();
+        if (selected>=1 && selected<=int(PresetManager::factoryCount)) loadPreset(selected-1);
+    };
+    previous.onClick=[this]{loadPreset(lastFactory-1);};
+    next.onClick=[this]{loadPreset(lastFactory+1);};
+    control(keySelector,"Key");
+    control(scaleSelector,"Scale");
+    keySelector.addItemList({"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"},1);
+    scaleSelector.addItemList({"Major","Minor","Chromatic"},1);
+    keySelector.setTooltip("Song key. Chromatic tuning allows all twelve notes.");
+    scaleSelector.setTooltip("Minor uses the natural minor scale.");
+    keyAttachment=std::make_unique<State::ComboBoxAttachment>(owner.parameters,ParameterIDs::key,keySelector);
+    scaleAttachment=std::make_unique<State::ComboBoxAttachment>(owner.parameters,ParameterIDs::scale,scaleSelector);
+    control(bypass,"Bypass");
+    bypass.setClickingTogglesState(true);
+    bypass.setTooltip("Listen to the time-aligned original input.");
+    bypassAttachment=std::make_unique<State::ButtonAttachment>(owner.parameters,ParameterIDs::bypass,bypass);
+
+    auto attach=[&](StudioSlider& s, const char* id, const char* name, const char* tip, bool silver=false)
+    {
+        s.setComponentID(id);
+        s.getProperties().set("silver",silver);
+        s.setTooltip(tip);
+        s.setSliderStyle(&s==&mix ? juce::Slider::LinearHorizontal : juce::Slider::RotaryHorizontalVerticalDrag);
+        s.setTextBoxStyle(juce::Slider::TextBoxBelow,false,72,22);
+        control(s,name);
+        sliderAttachments.push_back(std::make_unique<State::SliderAttachment>(owner.parameters,id,s));
+    };
+    attach(tune[0],ParameterIDs::correctionAmount,"Correction","Strength of automatic tuning. Zero turns off correction and pitch detection.");
+    attach(tune[1],ParameterIDs::retuneSpeed,"Retune","Higher values follow target notes faster.");
+    attach(tune[2],ParameterIDs::noteTransition,"Transition","Higher values wait longer before switching target notes.");
+    attach(tune[3],ParameterIDs::hardTune,"Hardness","Natural at zero. Increase for tighter, harder tuning.");
+    attach(voice[0],ParameterIDs::pitch,"Pitch","Transpose the corrected vocal in semitones.",true);
+    attach(voice[1],ParameterIDs::formantShift,"Formant","Change the vocal character independently of pitch.",true);
+    attach(voice[2],ParameterIDs::formantPreserve,"Preserve","Compensate for changes in timbre caused by shifting pitch.",true);
+    attach(movement[0],ParameterIDs::humanize,"Humanize","Keep natural movement during correction.",true);
+    attach(movement[1],ParameterIDs::vibratoPreserve,"Vibrato","Retain the singer's vibrato during correction.",true);
+    attach(movement[2],ParameterIDs::pitchDrift,"Drift","Retain subtle variations in the original pitch.",true);
+    attach(movement[3],ParameterIDs::transitionSmoothness,"Smoothness","Ease retuning between notes.",true);
+    attach(bloom,ParameterIDs::bloom,"Bloom","Adjust Humanize, Vibrato, Smoothness and Formant while preserving their base settings.");
+    attach(input,ParameterIDs::inputGain,"Input","Gain into the processed path. Drag the arrows or type a value in dB.");
+    attach(mix,ParameterIDs::dryWet,"Dry / Wet","Blend the original with the processed vocal.");
+    attach(output,ParameterIDs::outputGain,"Output","Gain after the blend. Drag the arrows or type a value in dB.");
+    addAndMakeVisible(history);
+    addAndMakeVisible(readout);
+    addAndMakeVisible(inputMeter);
+    addAndMakeVisible(outputMeter);
+    setResizable(true,true);
+    setResizeLimits(900,700,1600,1200);
+    setSize(1120,800);
+    sendLookAndFeelChange();
+    timerCallback();
+    startTimerHz(25);
+}
+
+VocalisAudioProcessorEditor::~VocalisAudioProcessorEditor()
+{
+    stopTimer();
+    setLookAndFeel(nullptr);
+}
+
+void VocalisAudioProcessorEditor::loadPreset(int index)
+{
+    const int total=int(PresetManager::factoryCount);
+    processor.presets.apply(size_t((index+total)%total));
+    refreshValues();
+}
+
+void VocalisAudioProcessorEditor::refreshValues()
+{
+    const int current=processor.presets.activeIndex();
+    if (current>=0) lastFactory=current;
+    const int id=current<0 ? customId : current+1;
+    if (preset.getSelectedId()!=id) preset.setSelectedId(id,juce::dontSendNotification);
+    readout.update({float(movement[0].getValue()),float(movement[1].getValue()),
+                    float(movement[3].getValue()),float(voice[1].getValue())}, float(bloom.getValue()));
+}
+
+void VocalisAudioProcessorEditor::timerCallback()
+{
+    const float in=processor.inputPeak.exchange(0,std::memory_order_relaxed);
+    inputMeter.setPeak(in);
+    outputMeter.setPeak(processor.outputPeak.exchange(0,std::memory_order_relaxed));
+    history.update(juce::Time::getMillisecondCounterHiRes()*0.001,
+                   in>0.00001f ? processor.detectedPitchHz.load(std::memory_order_relaxed) : 0,
+                   tune[0].getValue()>0, bypass.getToggleState());
+    refreshValues();
+}
+
+juce::Rectangle<int> VocalisAudioProcessorEditor::area(float x,float y,float w,float h) const
+{
+    const float sx=float(getWidth())/1120, sy=float(getHeight())/800;
+    return Rect(x*sx,y*sy,w*sx,h*sy).toNearestIntEdges();
+}
+
+void VocalisAudioProcessorEditor::resized()
+{
+    const float k=juce::jmin(float(getWidth())/1120,float(getHeight())/800);
+    previous.setBounds(area(296,23,40,40));
+    preset.setBounds(area(336,23,212,40));
+    next.setBounds(area(548,23,40,40));
+    keySelector.setBounds(area(629,23,112,40));
+    scaleSelector.setBounds(area(741,23,189,40));
+    bypass.setBounds(area(970,23,121,40));
+    history.setBounds(area(26,83,1068,217));
+
+    const auto rotary=[&](StudioSlider& s, float centre, float y, float width, float height, float boxHeight)
+    {
+        const auto bounds=area(centre-width*0.5f,y,width,height);
+        s.setTextBoxStyle(juce::Slider::TextBoxBelow,false,juce::jmin(bounds.getWidth(),juce::roundToInt(106*k)),
+                          juce::jmax(20,juce::roundToInt(boxHeight*k)));
+        s.setBounds(bounds);
+    };
+    for (size_t i=0;i<tune.size();++i) rotary(tune[i],119+float(i)*178,367,145,133,24);
+    for (size_t i=0;i<voice.size();++i) rotary(voice[i],80+float(i)*99,570,94,100,22);
+    for (size_t i=0;i<movement.size();++i) rotary(movement[i],402+float(i)*97,570,94,100,22);
+    rotary(bloom,941,346,202,197,26);
+    readout.setBounds(area(802,539,278,148));
+    for (auto* s : {&input,&output})
+    {
+        const auto r=area(s==&input?207.0f:966.0f,716,118,31);
+        s->setTextBoxStyle(juce::Slider::TextBoxRight,false,r.getWidth()-22,r.getHeight());
+        s->setBounds(r);
+    }
+    mix.setTextBoxStyle(juce::Slider::TextBoxAbove,false,juce::roundToInt(81*k),juce::roundToInt(25*k));
+    mix.setBounds(area(411,718,298,59));
+    inputMeter.setBounds(area(38,753,284,14));
+    outputMeter.setBounds(area(797,753,284,14));
+}
+
+void VocalisAudioProcessorEditor::paint(juce::Graphics& g)
+{
+    const float k=juce::jmin(float(getWidth())/1120,float(getHeight())/800);
+    const auto box=[this](float x,float y,float w,float h){ return area(x,y,w,h).toFloat(); };
+    const auto rule=[&](float x,float y,float x2,float y2,juce::Colour colour)
+    {
+        const auto start=box(x,y,0,0), end=box(x2,y2,0,0);
+        g.setColour(colour);
+        g.drawLine(start.getX(),start.getY(),end.getX(),end.getY(),k*0.9f);
+    };
+    g.fillAll(juce::Colour(0xffb2b1aa));
+    const auto bounds=getLocalBounds().toFloat();
+    g.setGradientFill(juce::ColourGradient(juce::Colours::white,0,0,juce::Colour(0xff74736d),0,bounds.getHeight(),false));
+    g.fillRoundedRectangle(bounds,17*k);
+    juce::ColourGradient plate(juce::Colour(0xfff3f2ec),bounds.getWidth()*0.15f,0,
+                               juce::Colour(0xffdbdad3),bounds.getWidth()*0.32f,bounds.getHeight(),false);
+    plate.addColour(0.25,juce::Colour(0xffe6e5df));
+    plate.addColour(0.5,juce::Colour(0xffedede7));
+    plate.addColour(0.75,juce::Colour(0xffe6e5df));
+    g.setGradientFill(plate);
+    g.fillRoundedRectangle(bounds.reduced(2*k).withTrimmedBottom(3*k),15*k);
+    g.setColour(juce::Colours::white.withAlpha(0.52f));
+    g.drawRoundedRectangle(bounds.reduced(3*k).withTrimmedBottom(3*k),14*k,k);
+
+    if (mark!=nullptr)
+    {
+        mark->drawWithin(g,box(28,19,48,48),juce::RectanglePlacement::centred,1);
+        mark->drawWithin(g,box(801,315,24,24),juce::RectanglePlacement::centred,1);
+    }
+    if (wordmark!=nullptr) wordmark->drawWithin(g,box(84,29,161,28),juce::RectanglePlacement::centred,1);
+    well(g,box(295,22,294,42),false,false);
+    well(g,box(628,22,303,42),false,false);
+    for (int x:{336,548,741}) rule(float(x),24,float(x),62,juce::Colour(0xffc2c1bb));
+
+    auto heading=[&](const char* title,float x,float y,float start,float end)
+    {
+        g.setColour(ink);
+        g.setFont(font(14.5f*k,true).withExtraKerningFactor(0.09f));
+        g.drawFittedText(title,area(x,y-14,start-x-6,20),juce::Justification::centredLeft,1);
+        rule(start,y-4,end,y-4,line);
+    };
+    heading("TUNING",39,332,118,734);
+    heading("VOICE",39,530,100,318);
+    heading("MOVEMENT",361,530,471,734);
+    heading("BLOOM",836,332,902,1081);
+    rule(339,546,339,672,line);
+    rule(766,323,766,677,line);
+    rule(767,323,767,677,juce::Colours::white.withAlpha(0.63f));
+    auto names=[&](const auto& knobs,float centre,float height)
+    {
+        for (const auto& knob:knobs)
+        {
+            const auto r=knob.getBounds().toFloat();
+            text(g,knob.getName(),{r.getX(),box(0,centre-11,0,22).getY(),r.getWidth(),box(0,0,0,22).getHeight()},
+                 height*k,ink,true);
+        }
+    };
+    names(tune,353,17);
+    names(voice,556,16);
+    names(movement,556,16);
+
+    rule(3,703,1117,703,line);
+    rule(3,704,1117,704,juce::Colours::white);
+    g.setColour(juce::Colour(0x09262511));
+    g.fillRect(box(3,705,1114,86));
+    for (int x:{371,749}) rule(float(x),723,float(x),777,line);
+    auto caption=[&](const StudioSlider& s,float x)
+    {
+        text(g,s.getName(),box(x,718,142,28),17*k,ink,true,false,juce::Justification::centredLeft);
+    };
+    caption(input,40);
+    caption(mix,421);
+    caption(output,799);
+}

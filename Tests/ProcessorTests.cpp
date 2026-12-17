@@ -144,7 +144,7 @@ int main(int argc, char** argv)
             restored.setStateInformation(legacyData.getData(), static_cast<int>(legacyData.getSize()));
             require(restored.parameters.getRawParameterValue("pitch")->load() == 0.0f, "Phase 1 state did not reset pitch");
             std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
-            require(editor->getWidth() == 1120 && editor->getHeight() == 900, "Editor creation failed");
+            require(editor->getWidth() == 1120 && editor->getHeight() == 800, "Editor creation failed");
             runPresetEditorTest(*editor, p);
             auto snapshot = editor->createComponentSnapshot(editor->getLocalBounds());
             require(snapshot.isValid(), "Editor render failed");
@@ -190,4 +190,3 @@ int main(int argc, char** argv)
         return 1;
     }
 }
-

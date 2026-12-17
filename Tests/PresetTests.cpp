@@ -109,15 +109,30 @@ void runPresetTests()
 
 void runPresetEditorTest(juce::AudioProcessorEditor& editor, VocalisAudioProcessor& processor)
 {
-    std::array<juce::TextButton*,PresetManager::factoryCount> capsules{};
-    for(auto* child:editor.getChildren()) if(auto* button=dynamic_cast<juce::TextButton*>(child))
-        for(size_t i=0;i<capsules.size();++i)if(button->getButtonText()==PresetManager::factory()[i].name)capsules[i]=button;
-    for(size_t i=0;i<capsules.size();++i)
+    juce::ComboBox* selector=nullptr;
+    juce::TextButton *previous=nullptr, *next=nullptr;
+    for (auto* child:editor.getChildren())
     {
-        check(capsules[i]!=nullptr,"Factory capsule missing");
-        capsules[i]->onClick();
-        check(processor.presets.activeIndex()==int(i),"Capsule did not apply preset");
-        for(size_t j=0;j<capsules.size();++j)check(capsules[j]!=nullptr&&capsules[j]->getToggleState()==(i==j),"Active preset glow incorrect");
+        if(child->getName()=="Preset") selector=dynamic_cast<juce::ComboBox*>(child);
+        if(child->getName()=="Previous preset") previous=dynamic_cast<juce::TextButton*>(child);
+        if(child->getName()=="Next preset") next=dynamic_cast<juce::TextButton*>(child);
     }
-    capsules[3]->onClick(); // Snapshot an active artistic character.
+    check(selector && previous && next,"Missing factory selector or arrows");
+    set(processor,ParameterIDs::key,9);
+    set(processor,ParameterIDs::scale,1);
+    for(size_t i=0;i<PresetManager::factoryCount;++i)
+    {
+        const auto& expected=PresetManager::factory()[i];
+        check(selector->getItemText(int(i))==expected.name,"Invalid factory menu entry");
+        selector->setSelectedId(int(i)+1,juce::sendNotificationSync);
+        check(processor.presets.activeIndex()==int(i),"Menu did not apply preset");
+        check(selector->getText()==expected.name,"Incorrect active preset");
+        check(processor.parameters.getRawParameterValue(ParameterIDs::key)->load()==9 &&
+              processor.parameters.getRawParameterValue(ParameterIDs::scale)->load()==1,"Menu changed key or scale");
+    }
+    next->onClick();
+    check(processor.presets.activeIndex()==0 && selector->getText()=="Natural","Forward preset wrap failed");
+    previous->onClick();
+    check(processor.presets.activeIndex()==8 && selector->getText()=="Monster","Backward preset wrap failed");
+    selector->setSelectedId(6,juce::sendNotificationSync);
 }

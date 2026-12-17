@@ -38,7 +38,7 @@ foreach(dependency IN ITEMS signalsmith-linear signalsmith-stretch)
     endif()
 endforeach()
 
-juce_add_binary_data(VocalisAssets SOURCES Assets/VocalisLogo.png)
+juce_add_binary_data(VocalisAssets SOURCES Assets/Wordmark.svg Assets/Bloom.svg Assets/Dials.png)
 
 juce_add_plugin(Vocalis
     COMPANY_NAME "Vocalis Audio"
@@ -65,15 +65,9 @@ target_sources(Vocalis PRIVATE
     Source/dsp/BloomMapping.h
     Source/presets/PresetManager.cpp Source/presets/PresetManager.h
     Source/ui/VocalisTheme.h
-    Source/ui/VocalisLogo.cpp Source/ui/VocalisLogo.h
-    Source/ui/BubbleButton.cpp Source/ui/BubbleButton.h
-    Source/ui/PresetCapsule.cpp Source/ui/PresetCapsule.h
-    Source/ui/SectionPanel.cpp Source/ui/SectionPanel.h
-    Source/ui/LevelMeter.cpp Source/ui/LevelMeter.h
-    Source/ui/BloomControl.cpp Source/ui/BloomControl.h
-    Source/ui/BubbleKnob.cpp Source/ui/BubbleKnob.h
     Source/ui/VocalisLookAndFeel.cpp Source/ui/VocalisLookAndFeel.h
-    Source/ui/PitchOrb.cpp Source/ui/PitchOrb.h)
+    Source/ui/PitchHistory.cpp Source/ui/PitchHistory.h
+    Source/ui/Readouts.cpp Source/ui/Readouts.h)
 target_compile_definitions(Vocalis PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(Vocalis PRIVATE juce::juce_audio_utils signalsmith-stretch VocalisAssets
@@ -101,4 +95,3 @@ if(VOCALIS_BUILD_TESTS)
     add_test(NAME VocalisReleaseRegression COMMAND VocalisTests
         "${CMAKE_BINARY_DIR}/Vocalis_artefacts/$<CONFIG>/VST3/Vocalis.vst3")
 endif()
-

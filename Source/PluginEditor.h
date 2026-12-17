@@ -1,14 +1,20 @@
 #pragma once
 #include "PluginProcessor.h"
+#include "ui/PitchHistory.h"
+#include "ui/Readouts.h"
 #include "ui/VocalisLookAndFeel.h"
-#include "ui/BubbleKnob.h"
-#include "ui/BubbleButton.h"
-#include "ui/PresetCapsule.h"
-#include "ui/PitchOrb.h"
-#include "ui/SectionPanel.h"
-#include "ui/LevelMeter.h"
-#include "ui/BloomControl.h"
-#include "ui/VocalisLogo.h"
+
+// The parameter attachment owns the range and reset value. Keep unit formatting
+// and precision here so editing the readout never writes a display-only value.
+class StudioSlider final : public juce::Slider
+{
+public:
+    juce::String getTextFromValue(double) override;
+    double getValueFromText(const juce::String&) override;
+    bool keyPressed(const juce::KeyPress&) override;
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
+};
 
 class VocalisAudioProcessorEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
@@ -17,32 +23,30 @@ public:
     ~VocalisAudioProcessorEditor() override;
     void paint(juce::Graphics&) override;
     void resized() override;
+
 private:
     void timerCallback() override;
+    void refreshValues();
+    void loadPreset(int);
+    juce::Rectangle<int> area(float x, float y, float w, float h) const;
     VocalisAudioProcessor& processor;
     VocalisLookAndFeel lookAndFeel;
-    SectionPanel tunePanel{"TUNE"}, voicePanel{"VOICE"}, humanizePanel{"HUMANIZE"}, presetPanel{"VOCALIS PRESETS"}, bottomPanel;
-    PitchOrb orb;
-    VocalisLogo logo;
-    juce::Label keyLabel, scaleLabel, presetStatus;
-    juce::ComboBox keySelector, scaleSelector;
-    std::array<juce::Slider,4> tune;
-    std::array<juce::Label,4> tuneLabels;
-    BubbleKnob pitch, formant, preserve{"%",false,1};
-    BloomControl bloom;
-    std::array<juce::Label,4> voiceLabels;
-    std::array<BubbleKnob,4> humanize{{BubbleKnob{"%",false,1},BubbleKnob{"%",false,1},BubbleKnob{"%",false,1},BubbleKnob{"%",false,1}}};
-    std::array<juce::Label,4> humanizeLabels;
-    std::array<std::unique_ptr<PresetCapsule>,PresetManager::factoryCount> presetButtons;
-    juce::Slider input,mix,output;
-    juce::Label inputLabel,mixLabel,outputLabel;
-    LevelMeter inputMeter{"IN"},outputMeter{"OUT"};
-    BubbleButton bypass{"Bypass",true};
-    using SliderAttachment=juce::AudioProcessorValueTreeState::SliderAttachment;
-    std::vector<std::unique_ptr<SliderAttachment>> sliderAttachments;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> keyAttachment,scaleAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
-    juce::TooltipWindow tooltip{this,650};
-    juce::Rectangle<int> headerBounds;
+    std::unique_ptr<juce::Drawable> mark, wordmark;
+    juce::ComboBox preset, keySelector, scaleSelector;
+    juce::TextButton previous {"Previous preset"}, next {"Next preset"}, bypass {"Bypass"};
+    int lastFactory = 0;
+    PitchHistory history;
+    std::array<StudioSlider,4> tune, movement;
+    std::array<StudioSlider,3> voice;
+    StudioSlider bloom, input, mix, output;
+    BloomReadout readout;
+    LevelMeter inputMeter {"Input"}, outputMeter {"Output"};
+
+    using State = juce::AudioProcessorValueTreeState;
+    std::vector<std::unique_ptr<State::SliderAttachment>> sliderAttachments;
+    std::unique_ptr<State::ComboBoxAttachment> keyAttachment, scaleAttachment;
+    std::unique_ptr<State::ButtonAttachment> bypassAttachment;
+    juce::TooltipWindow tooltip {this,650};
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VocalisAudioProcessorEditor)
 };

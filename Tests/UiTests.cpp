@@ -1,6 +1,7 @@
 #include "../Source/PluginProcessor.h"
-#include "../Source/ui/PitchOrb.h"
-#include "../Source/ui/BubbleButton.h"
+#include "../Source/PluginEditor.h"
+#include <limits>
+#include <set>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <cmath>
 #include <iostream>
@@ -18,45 +19,97 @@ void writeSnapshot(juce::Component& editor,const juce::String& name)
 }
 void layoutTests()
 {
-    // Deterministic visual review of interaction states without moving the OS mouse.
-    juce::Image states(juce::Image::RGB,800,64,true);
+    PitchHistory history;
+    history.update(0,220*std::pow(2.f,-.07f/12),true,false);
+    check(history.noteText()=="A3" && history.centsText()=="-07","Pitch note or cents");
+    history.update(.04,440,true,false);
+    check(history.noteText()=="A4" && history.centsText()=="+00","Pitch zero cents");
+    history.update(.08,std::numeric_limits<float>::quiet_NaN(),true,false);
+    check(history.noteText()=="--" && history.pointCount()==2,"Invalid detector input");
+    history.update(4.05,0,true,false);
+    check(history.pointCount()==0,"History exceeded four seconds");
+    history.update(4.09,220,true,false);
+    history.update(4.13,220,false,false);
+    check(history.pointCount()==0 && history.centsText()=="--","Correction off left stale history");
+    history.update(4.17,330,true,false);
+    history.update(4.21,330,true,true);
+    check(history.pointCount()==0 && history.noteText()=="--","Bypass left stale pitch");
+    LevelMeter meter("Input");
+    meter.setPeak(1.2f);
+    check(meter.segments()==38,"Clip segment");
+    for(int i=0;i<60;++i) meter.setPeak(0);
+    check(meter.segments()==0,"Meter did not return to silence");
+    BloomReadout table;
+    table.update({20,30,50,-1},100);
+    check(table.effectiveValues()==BloomReadout::Values{68,65,77.5f,-.25f},"Macro display diverged from mapping");
+    table.update({20,30,50,6},100);
+    check(table.effectiveValues()[3]==6,"Formant readout exceeded range");
+    table.update({20,30,50,-1},0);
+    check(table.effectiveValues()==BloomReadout::Values{20,30,50,-1},"Macro changed base values");
+
+    VocalisAudioProcessor p;
+    std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
+    check(editor->isResizable(),"Editor not resizable");
+    check(editor->getWidth()==1120 && editor->getHeight()==800,"Default design size changed");
+    writeSnapshot(*editor,"Vocalis-idle.png");
+    auto set=[&](const char* id,float v)
     {
-    juce::Graphics stateGraphics(states);stateGraphics.fillAll(VocalisTheme::glass);
-    for(int state=0;state<4;++state)
+        auto* param=p.parameters.getParameter(id);
+        param->setValueNotifyingHost(param->convertTo0to1(v));
+    };
+    set(ParameterIDs::key,9); set(ParameterIDs::scale,1);
+    juce::ComboBox* menu=nullptr;
+    StudioSlider* bloom=nullptr;
+    for(auto* child:editor->getChildren())
     {
-        const char* names[]={"Normal","Hover","Pressed","Selected"};
-        BubbleButton button(names[state]);button.setSize(190,44);
-        button.setToggleState(state==3,juce::dontSendNotification);
-        juce::Graphics::ScopedSaveState saved(stateGraphics);
-        stateGraphics.setOrigin(state*200+5,10);
-        button.paintButton(stateGraphics,state==1,state==2);
+        if(child->getName()=="Preset") menu=dynamic_cast<juce::ComboBox*>(child);
+        if(child->getComponentID()==ParameterIDs::bloom) bloom=dynamic_cast<StudioSlider*>(child);
     }
-    } // Flush the graphics context before encoding the image.
+    check(menu && bloom,"Missing Bloom or preset");
+    menu->setSelectedId(1,juce::sendNotificationSync);
+    check(p.presets.activeIndex()==0 && std::abs(bloom->getValue()-15)<0.01,"Factory slider attachment");
+    const float base=p.parameters.getRawParameterValue(ParameterIDs::humanize)->load();
+    bloom->keyPressed(juce::KeyPress(juce::KeyPress::endKey));
+    check(p.parameters.getRawParameterValue(ParameterIDs::bloom)->load()==100,"Bloom key edit did not reach host");
+    check(p.parameters.getRawParameterValue(ParameterIDs::humanize)->load()==base,"Macro overwrote Humanize");
+    check(p.presets.activeIndex()==-1,"Manual change must be Custom");
+    menu->setSelectedId(6,juce::sendNotificationSync);
+    check(p.presets.activeIndex()==5,"Airy preset");
+    for(auto* child:editor->getChildren())
     {
-        juce::FileOutputStream stream(juce::File::getCurrentWorkingDirectory().getChildFile("Vocalis-button-states.png"));
-        stream.setPosition(0);stream.truncate();
-        juce::PNGImageFormat png;check(png.writeImageToStream(states,stream),"Button-state image export failed");
+        if(auto* plot=dynamic_cast<PitchHistory*>(child))
+        {
+            // Deterministic vocal phrase for screenshot tests only.
+            for(int n=0;n<=100;++n)
+            {
+                const double t=double(n)/100.0;
+                const double m=57+7*std::pow(std::sin(t*juce::MathConstants<double>::pi),2)
+                               +0.21*std::sin(t*114.0)+0.08*std::cos(t*55.0);
+                plot->update(t*4,float(440*std::pow(2.0,(m-69)/12)),true,false);
+            }
+            check(plot->pointCount()==101,"Unexpected history size");
+        }
+        if(auto* bar=dynamic_cast<LevelMeter*>(child)) bar->setPeak(.102f);
     }
-    PitchOrb orb;orb.setFrequency(220*std::pow(2.f,-.07f/12),true);
-    check(orb.noteText()=="A3"&&orb.centsText()=="-07","Pitch Orb note/cents formatting");
-    orb.setFrequency(440,true);check(orb.noteText()=="A4"&&orb.centsText()=="+00","Pitch Orb zero cents");
-    orb.setFrequency(440,false);check(orb.noteText()=="--"&&orb.centsText()=="--","Pitch Orb inactive display");
-    VocalisAudioProcessor p;p.presets.apply(3);
-    std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());check(editor->isResizable(),"Editor not resizable");
-    for(auto size:{juce::Point<int>{900,700},{1000,750},{1000,800},{1120,900},{1600,1200},{1450,850}})
+    for(auto size:{juce::Point<int>{900,700},{1000,750},{1000,800},{1120,800},{1120,900},{1600,1200},{1450,850},{900,1200},{1600,700}})
     {
         editor->setSize(size.x,size.y);
         std::vector<juce::Component*> interactive;
+        std::set<juce::String> sliderIDs;
         for(auto* child:editor->getChildren())
         {
             if(!child->isVisible())continue;
             check(editor->getLocalBounds().contains(child->getBounds()),"Resized child outside editor");
             if(dynamic_cast<juce::Slider*>(child)||dynamic_cast<juce::ComboBox*>(child)||dynamic_cast<juce::Button*>(child))
             {
-                check(child->getWidth()>=60&&child->getHeight()>=26,"Control too small after resize");interactive.push_back(child);
+                const bool arrow=child->getName()=="Previous preset" || child->getName()=="Next preset";
+                check(child->getWidth()>=(arrow ? 30 : 60) && child->getHeight()>=26,"Control too small after resize");
+                interactive.push_back(child);
             }
             if(auto* slider=dynamic_cast<juce::Slider*>(child))
             {
+                check(sliderIDs.insert(slider->getComponentID()).second &&
+                      p.parameters.getParameter(slider->getComponentID())!=nullptr,"Duplicate or unbound slider");
                 bool foundValueField=false;
                 for(auto* sliderChild:slider->getChildren())
                     if(auto* valueField=dynamic_cast<juce::Label*>(sliderChild))
@@ -69,11 +122,10 @@ void layoutTests()
                     }
                 check(foundValueField,"Slider value field missing");
             }
-            if(auto* pitchOrb=dynamic_cast<PitchOrb*>(child))pitchOrb->setFrequency(220*std::pow(2.f,-.07f/12),true);
         }
         for(size_t i=0;i<interactive.size();++i)for(size_t j=i+1;j<interactive.size();++j)
             check(!interactive[i]->getBounds().intersects(interactive[j]->getBounds()),"Interactive controls overlap");
-        check(interactive.size()==27,"Missing attached controls or preset buttons"); // 18 parameters + 9 presets
+        check(sliderIDs.size()==15 && interactive.size()==21,"Expected 18 parameters, selector and two arrows");
         std::vector<int> focusOrders;
         for(auto* control:interactive)
         {
@@ -125,6 +177,5 @@ void unchangedAudioTests()
 void runUiTests()
 {
     layoutTests();unchangedAudioTests();
-    std::cout<<"PASS: resize layouts and Pitch Orb\n";
+    std::cout<<"PASS: studio layouts, pitch history, meters and Bloom\n";
 }
-

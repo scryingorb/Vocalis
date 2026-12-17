@@ -1,5 +1,5 @@
 #include "../Source/PluginProcessor.h"
-#include "../Source/ui/BubbleKnob.h"
+#include "../Source/PluginEditor.h"
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -117,7 +117,8 @@ void processDspWithoutAllocations(PitchShifter& dsp, const float* const* input, 
 
 void runPitchTests()
 {
-    BubbleKnob knob;
+    StudioSlider knob;
+    knob.setComponentID(ParameterIDs::pitch);
     check(knob.getTextFromValue(0) == "0.00 st" && knob.getTextFromValue(2.25) == "+2.25 st"
         && knob.getTextFromValue(-5.5) == "-5.50 st", "Pitch knob formatting failed");
     check(knob.getValueFromText("+2.25 st") == 2.25, "Fractional pitch text entry failed");
