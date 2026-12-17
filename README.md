@@ -2,6 +2,11 @@
 
 Windows VST3 vocal processor with pitch correction, pitch and formant shifting, and humanization, built with JUCE.
 
+**[Download Vocalis Studio Setup for Windows x64](https://github.com/scryingorb/Vocalis/raw/refs/heads/main/dist/Vocalis-1.0.0-Studio-Setup.exe)** � [SHA-256 checksums](dist/SHA256SUMS.txt)
+
+Close all DAWs before running the unsigned installer. It updates the existing
+Vocalis plugin in place. Manual FL Studio listening and session checks are pending.
+
 ## Overview
 
 Vocalis shapes monophonic vocals through pitch correction, independent pitch/formant controls, and humanization. It targets Windows 10/11 x64 VST3 hosts, with FL Studio as the primary target. See the [release checklist](docs/ReleaseChecklist.md) for remaining manual checks.
@@ -12,7 +17,7 @@ Vocalis shapes monophonic vocals through pitch correction, independent pitch/for
 - Monophonic automatic correction: C through B, Major, natural Minor, Chromatic.
 - Humanize, vibrato preservation, drift and transition controls; Bloom macro.
 - Nine editable factory presets, host automation and project state restoration.
-- Native 1120 × 800 editor, resizable from 900 × 700 to 1600 × 1200.
+- Native 1120 x 800 editor, resizable from 900 x 700 to 1600 x 1200.
 - Four seconds of input pitch, segmented peak meters and a live comparison
   of the four base values affected by Bloom.
 - Aligned Dry/Wet and bypass; accurate fixed host latency compensation.
@@ -26,8 +31,8 @@ The [source audit and follow-up](docs/CurrentAudit.md) improve detector boundary
 tracking and low/mid vocal octave detection, recover incomplete states
 deterministically, reduce high-rate CPU peaks, and preserve compact UI value
 fields. ZIP and installer packaging share regression and bundle-integrity checks.
-A local review installer was built and validated; the published 1.0.0 download
-has not been replaced with these changes.
+The Studio setup and original setup share the same plugin ID and version.
+Choose the file ending in **-Studio-Setup.exe** for the redesigned editor.
 
 ## Studio editor review
 
@@ -36,7 +41,8 @@ has not been replaced with these changes.
 The picture is the design reference with simulated input. The [idle design](docs/screenshots/design-idle.png)
 shows the default state. For actual JUCE renders, open a successful [Windows editor review](https://github.com/scryingorb/Vocalis/actions/workflows/windows-editor.yml) and download **Vocalis-Native-Layouts**.
 Choose **Vocalis-Windows-x64-Review** from the same run for the complete Windows VST3.
-The older 1.0.0 installer contains the earlier editor.
+The [Windows Studio installer](https://github.com/scryingorb/Vocalis/actions/workflows/windows-installer.yml) workflow checks a new installation, an upgrade over the original version and uninstallation on a fresh Windows runner.
+The original `Vocalis-1.0.0-Setup.exe` installs the previous interface.
 
 Start with **Natural** in A minor for the interactive concept's settings, or **Airy**
 for the orange dial at 75%. Play a single vocal. The monitor follows the incoming
@@ -61,6 +67,18 @@ if needed. No separate JUCE or Signalsmith DLL or online service is required.
 An ASIO audio interface is recommended for monitoring; its driver belongs to
 FL Studio. The review build is unsigned and retains the existing plugin identity.
 A host may load the old editor if there are two copies in its scan paths.
+
+### Install or upgrade the Studio editor
+
+1. Close FL Studio and any other audio host. Keep backups outside plugin scan paths.
+2. Run **Vocalis-1.0.0-Studio-Setup.exe**. If you downloaded a ZIP, extract it first.
+3. Open FL Studio, rescan previously verified plugins and insert Vocalis in a Mixer effect slot.
+
+The new editor has an orange Bloom dial and a wide pitch display. If the earlier
+interface appears, check the plugin path in Manage plugins for another copy.
+The installer updates the standard system VST3 location and leaves projects alone.
+
+### Manual installation from the VST3 archive
 
 1. Close the host. Back up any existing Vocalis.vst3 outside the scan paths.
 2. Extract the complete **Vocalis-Windows-x64-Review** archive.
@@ -108,8 +126,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/PackageRelease.ps1
 
 `-CTestPath` can select an existing CTest executable; otherwise PATH and the
 local bundled CMake tool are checked. Unrelated entries in `SHA256SUMS.txt` are
-retained. The installer helper uses the same current-test and complete-bundle
-hash checks; actual installation/upgrade/uninstall acceptance remains manual.
+retained. Local installer builds use the same regression and bundle checks.
+The [installer guide](installer/README.md) covers automated Windows checks
+and the remaining manual host tests.
 
 To build a review installer with Inno Setup installed, use a fresh output directory:
 
@@ -128,14 +147,14 @@ Package: `dist/Vocalis-1.0.0-Windows-x64.zip`; checksums: `dist/SHA256SUMS.txt`.
 | Control | Behavior |
 |---|---|
 | Input | -24 to +24 dB gain into the processed path; raw dry/bypass stays clean |
-| Dry/Wet | 0–100% time-aligned blend |
+| Dry/Wet | 0-100% time-aligned blend |
 | Output | -24 to +24 dB after the blend; bypass returns aligned clean input |
 | Bypass | Smoothed aligned bypass; does not remove plugin latency |
 | Pitch | -12 to +12 semitones, fractional values supported |
 | Formant | -6 to +6 semitones of vocal envelope character |
-| Preserve (Formant Preserve) | 0–100% compensation for timbre changes caused by pitch shift |
+| Preserve (Formant Preserve) | 0-100% compensation for timbre changes caused by pitch shift |
 | Key / Scale | Allowed notes for automatic correction; Minor means natural minor |
-| Correction | 0–100% tuning strength; zero disables correction |
+| Correction | 0-100% tuning strength; zero disables correction |
 | Retune | Higher values follow the tuning target faster |
 | Transition (Note Transition) | Softens movement between targets |
 | Hardness (Natural / Hard) | Higher values produce tighter, more obvious instantaneous tuning |
@@ -180,7 +199,7 @@ Processing quality is independent of creative preset choice.
 
 Host compensation aligns playback tracks; it cannot remove monitoring delay.
 Total monitoring delay also includes interface input/output and host/ASIO
-buffers. Approximately 49–52 ms plugin delay is significant for live singing.
+buffers. Approximately 49-52 ms plugin delay is significant for live singing.
 At 88.2/96 kHz, spectral work is spread across a hop to reduce callback peaks;
 the additional 3 ms is included in reported latency. Lower-rate scheduling is
 unchanged. The editor can resize down to 900x700 and has explicit Tab navigation.

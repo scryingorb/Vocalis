@@ -19,7 +19,7 @@ Drag a dial up or down. Hold Shift for finer adjustment. Use the value field for
 
 ## Native implementation
 
-- The reference canvas is 1120 × 800. The editor accepts 900 × 700 through 1600 × 1200. Components use scaled edges and circular controls use the shorter dimension.
+- The reference canvas is 1120 x 800. The editor accepts 900 x 700 through 1600 x 1200. Components use scaled edges and circular controls use the shorter dimension.
 - The wordmark and Bloom symbol are SVG assets. The dial faces come from the design artwork. The pointers, scales and arcs are drawn independently at the current parameter values.
 - The monitor reads the input detector at 25 Hz on the message thread. Timestamps determine the four-second window. Gaps have no interpolated notes. The highlighted note is the input, before pitch correction and transposition.
 - The comparison table calls the existing BloomMapping function. The effective column is read-only. It never writes to host parameters. Humanize, Vibrato and Smoothness require automatic correction to affect pitch. Formant remains independent.
@@ -28,6 +28,6 @@ Drag a dial up or down. Hold Shift for finer adjustment. Use the value field for
 
 ## Checking a build
 
-The Windows editor review job builds the VST3 and test host, renders the editor, then runs the release tests and checks bundle integrity. Download the native layouts and the Windows review archive from the same successful run. The earlier release installer still contains the original UI.
+The Windows editor review job builds the VST3 and test host, renders the editor, then runs the release tests and checks bundle integrity. Download the native layouts and the Windows review archive from the same successful run. The Windows Studio installer job packages that tested VST3. Use the file ending in `-Studio-Setup.exe`. The earlier release installer contains the original UI.
 
 For a DAW check, open a copy of a session that uses the previous plugin, confirm its parameter values and automation lanes, and compare bypass at the same latency. Exercise the preset selector and Bloom while playing a vocal. Resize the editor, save a new copy, close it and reopen it. Check the readouts and play the automation again.

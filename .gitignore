@@ -1,4 +1,4 @@
-﻿/build/
+/build/
 /external/
 /tools/*
 !/tools/PackageRelease.ps1
@@ -21,5 +21,6 @@ CMakeUserPresets.json
 /phase11-active-cpu.csv
 
 !/dist/Vocalis-1.0.0-Setup.exe
+!/dist/Vocalis-1.0.0-Studio-Setup.exe
 !/dist/SHA256SUMS.txt
 

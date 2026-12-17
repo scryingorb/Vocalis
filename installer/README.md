@@ -1,79 +1,59 @@
-﻿# Vocalis 1.0.0 Windows installer
+# Vocalis Studio installer for Windows x64
 
-Build with Inno Setup 6.3 or newer. No compiler or runtime is downloaded by the
-helper. Install Inno Setup manually from https://jrsoftware.org/isdl.php, then:
+[Download Studio Setup](https://github.com/scryingorb/Vocalis/raw/refs/heads/main/dist/Vocalis-1.0.0-Studio-Setup.exe) � [SHA-256 checksums](../dist/SHA256SUMS.txt)
+
+Use **Vocalis-1.0.0-Studio-Setup.exe** for the redesigned editor. The original
+[1.0.0 installer](../dist/Vocalis-1.0.0-Setup.exe) remains available for the earlier interface.
+Both use the same VST3 identifiers and Inno AppId, `745846CB-3E2F-4EB3-9D76-6B6B3469742A`.
+Installing either version replaces the other in the standard scan path.
+
+1. Close all audio hosts and keep backups outside plugin scan paths.
+2. Run Studio Setup with administrator privileges. The installer is unsigned.
+3. In FL Studio, open **Options > Manage plugins**, enable verification and
+   rescanning of previously verified plugins, then choose **Find installed plugins**.
+4. Insert Vocalis in a Mixer effect slot. Look for the orange Bloom dial.
+   If another copy opens, verify the plugin path in Manage plugins.
+
+The installer writes the complete bundle to
+`C:\Program Files\Common Files\VST3\Vocalis.vst3` and verifies the module's
+SHA-256 after copying. Documentation and the uninstaller live under
+`C:\Program Files\Vocalis`. The plugin bundle is application-owned and is
+removed during uninstall. Keep personal files elsewhere. Setup leaves DAW
+settings untouched. Install the supported Microsoft Visual C++ v14 x64
+runtime separately if needed.
+
+## Build from source
+
+Use a current Release build with tests enabled and Inno Setup 6.3 or newer.
+The [main README](../README.md) has the CMake commands. In PowerShell run
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File installer/BuildInstaller.ps1 -BuildDirectory build/audit -OutputDirectory build/audit/installer-review
-# Or specify an existing compiler:
-# ... -IsccPath 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+./installer/BuildInstaller.ps1 -BuildDirectory build -OutputDirectory build/installer-review
 ```
 
-Stable AppId: **745846CB-3E2F-4EB3-9D76-6B6B3469742A**. Keep this identifier for
-future Vocalis installer upgrades. It is separate from plugin/VST3 identifiers.
-Output: `dist/Vocalis-1.0.0-Setup.exe`.
+The default output directory is `dist`. Existing EXEs are never overwritten.
+Use `-IsccPath` or `-CTestPath` to specify existing tools. The helper checks
+the version and embedded Studio dial asset, runs the Release regression, hashes
+the bundle before and after compilation, then records the EXE checksum.
 
-`dist` remains the default output directory. Existing EXEs are never overwritten;
-choose a fresh review directory as above. `-CTestPath` selects an existing CTest
-tool if needed. The helper now runs the current Release regression, validates
-the entire bundle's hashes before/after testing and compilation, and derives the
-installer version from CMake. Invoke the helper rather than compiling `.iss`
-directly. Compilation does not install the plugin or validate upgrade/uninstall.
+## Package the tested Windows build
 
-The plugin is copied from the selected Release build, including the embedded
-logo. No CMake/plugin build or modification occurs. The helper runs the current
-regression before compilation and updates the newly compiled EXE's checksum,
-retaining unrelated entries. Existing distribution ZIPs and EXEs are unchanged
-when a separate review output directory is selected.
+Run **Windows editor review** first. Provide its successful run ID to
+**Windows Studio installer** in GitHub Actions. The installer job verifies the
+source repository, workflow, build inputs, archive digest and complete bundle
+manifest before using the already tested VST3. An expired or incompatible
+artifact requires a new editor review. The job produces a review archive.
+It does not publish a release or update tracked downloads.
 
-## Paths and scope review
+The lifecycle test runs only on a fresh GitHub-hosted Windows runner. It checks
+a clean install, removal, installation of the original 1.0.0 EXE, upgrade to
+Studio and a second removal. Both installations must match the entire reviewed
+bundle. The test checks that unrelated files survive and rejects a legacy module
+as input to Studio packaging.
 
-- `{commoncf64}\VST3\Vocalis.vst3`: complete bundle contents, exactly one outer
-  Vocalis.vst3 directory. The recursive source wildcard is INSIDE the bundle.
-- `{commonpf64}\Vocalis`: README, notices, dependency licences, release checklist,
-  audit and uninstaller. LICENSE.txt is required, displayed for acceptance, and installed.
-- Administrative elevation, fixed documentation location, 64-bit installation
-  mode, Windows 10 minimum. x64compatible follows Inno's architecture convention;
-  ARM Windows emulation is not separately validated for this VST3/host combination.
-- Upgrade/uninstall recursive removal targets only the exact Vocalis.vst3 bundle,
-  never its parent. Treat bundle contents as application-owned, not user storage.
-- Documentation uses tracked-file uninstall and empty-directory removal. Extra
-  user-added files are retained, so a nonempty documentation directory survives.
-- Close DAWs first; old-bundle cleanup is not transactional rollback protection.
-- No custom registry entries, COM registration, FL Studio changes or host launch.
-  Inno's normal uninstall registration is intentional.
-- Optional, unchecked README opening uses Notepad. No internet action at setup.
-- VC++ runtime is DOCUMENTED on welcome/info pages and README, not detected or
-  bundled. Install Microsoft's supported x64 runtime separately when required.
-- Signing is disabled. The .iss marks where a trusted SignTool can be added.
-- TODO: approved BMP/ICO branding assets; the original PNG is untouched and
-  default Inno wizard graphics do not require conversion to compile.
+## Remaining manual checks
 
-## Current validation status
-
-Inno Setup 6.7.3 was detected and the installer compiled successfully on 2026-10-15. The build helper verified that source bundle hashes were unchanged. The compiled EXE and SHA-256 manifest are tracked in dist/. Installation, upgrade and uninstall on a clean machine remain UNTESTED.
-
-The owner supplied LICENSE.txt. Builds now require it. Confirm JUCE licensing obligations before public distribution. Existing binary packages have not been regenerated by this licence update.
-
-## Manual acceptance after compilation
-
-- [x] Compile successfully with Inno Setup 6.7.3; SHA-256 generated.
-- [ ] Review installer welcome, prerequisites, completion and optional README.
-- [ ] Clean Windows x64 VM: accept elevation; verify both exact install paths.
-- [ ] Compare all installed bundle file hashes against the source bundle.
-- [ ] Confirm no Vocalis.vst3\Vocalis.vst3 nesting and no external PNG dependency.
-- [ ] Test missing-runtime messaging and install runtime manually; load in FL Studio.
-- [ ] Install over an older Vocalis, with DAWs closed; verify stale bundle files
-      are removed and unrelated plugin/user-file sentinel hashes remain intact.
-- [ ] Save/reopen a project; verify audio, presets, automation and GUI resources.
-- [ ] Uninstall: Vocalis bundle and installed docs removed; shared VST3 directory,
-      other plugins, and user-added documentation files remain intact.
-- [ ] Test cancellation, locked plugin files, reinstall and low-disk failure.
-- [ ] Confirm owner JUCE licensing and trusted signing before
-      public distribution as appropriate. No fake/self-signed certificate is made.
-
-
-Download: [Vocalis-1.0.0-Setup.exe](../dist/Vocalis-1.0.0-Setup.exe) (use GitHub's Download raw file button).
-Checksum: [SHA256SUMS.txt](../dist/SHA256SUMS.txt).
-The installer is unsigned. The compiler reports non-commercial use; confirm the applicable compiler licence before commercial distribution.
-
+- Review the setup wizard, elevation, locked files, cancellation and missing runtime behavior.
+- In FL Studio, play a vocal, check automation and reopen a copy of an existing session.
+- Check distribution terms and code signing before commercial distribution.
+  The current Inno compiler reports non-commercial use. The VST3 is unsigned.
