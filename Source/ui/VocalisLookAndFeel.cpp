@@ -33,8 +33,8 @@ void dial(juce::Graphics& g, juce::Point<float> centre, float radius, float posi
         g.setColour(large ? juce::Colour(0xff47463f) : juce::Colour(0xff75746e));
         g.drawLine(60*std::cos(a), 60*std::sin(a), r*std::cos(a), r*std::sin(a), large ? 1.75f : 1.2f);
     }
-    arc(start, start + span, line, 3.2f);
-    arc(bipolar ? 1.5f*pi : start, angle, bloom || primary ? warm : ink, 4.0f);
+    arc(start, start + span, divider, 3.2f);
+    arc(bipolar ? 1.5f*pi : start, angle, bloom || primary ? juce::Colour(0xfff2470c) : juce::Colour(0xff242420), 3.9f);
 
     // The same three unmarked faces as the design. The scale, value arc and pointer
     // are drawn independently, so even fine host automation is continuous.
@@ -87,7 +87,13 @@ juce::Slider::SliderLayout VocalisLookAndFeel::getSliderLayout(juce::Slider& s)
     else if (s.isHorizontal())
     {
         l.textBoxBounds.setX(s.getWidth() - l.textBoxBounds.getWidth() - 8);
+        l.textBoxBounds.translate(0,juce::roundToInt(l.textBoxBounds.getHeight()*0.08f));
         l.sliderBounds = s.getLocalBounds().withTrimmedTop(s.getTextBoxHeight()).reduced(10, 0);
+    }
+    else if (!isSilver(s))
+    {
+        const float shift = s.getComponentID() == "bloom" ? 0.54f : 0.18f;
+        l.textBoxBounds.translate(0,-juce::roundToInt(l.textBoxBounds.getHeight()*shift));
     }
     return l;
 }
@@ -98,10 +104,13 @@ void VocalisLookAndFeel::drawLabel(juce::Graphics& g, juce::Label& l)
     {
         if (!l.isBeingEdited())
         {
-            const auto size = juce::jlimit(14.0f, 23.0f, float(l.getHeight()) * (isSilver(*s) ? 0.69f : 0.75f));
             const bool macro = s->getComponentID() == "bloom";
-            text(g, l.getText(), l.getLocalBounds().toFloat().reduced(1,0), size, ink, macro, true,
-                 s->isHorizontal() ? juce::Justification::centredRight : juce::Justification::centred);
+            const float k = float(l.getHeight()) / (gain(*s) ? 31 : macro ? 26 : s->isHorizontal() ? 25 : isSilver(*s) ? 22 : 24);
+            const float size = (macro ? 18.6f : isSilver(*s) ? 14.5f : gain(*s) || s->isHorizontal() ? 15.5f : 16.2f) * k;
+            auto r = l.getLocalBounds().toFloat().reduced(1,0);
+            if (gain(*s)) r = r.withTrimmedRight(9*k).translated(0,1*k);
+            text(g, l.getText(), r, juce::jlimit(12.0f,23.0f,size), ink, macro, true,
+                 s->isHorizontal() || gain(*s) ? juce::Justification::centredRight : juce::Justification::centred);
         }
         return;
     }
@@ -114,9 +123,13 @@ void VocalisLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
     const auto bounds = s.getLocalBounds().toFloat();
     if (gain(s))
     {
-        well(g, bounds, s.isMouseOverOrDragging(), false);
-        chevron(g, 13, bounds.getCentreY()-4, 3, pi);
-        chevron(g, 13, bounds.getCentreY()+5, 3, 0);
+        const auto r = bounds.reduced(1);
+        g.setColour(juce::Colours::white.withAlpha(s.isMouseOverOrDragging() ? 0.6f : 0.29f));
+        g.fillRoundedRectangle(r, 5);
+        g.setColour(juce::Colour(0xffb3b2aa));
+        g.drawRoundedRectangle(r, 5, 0.9f);
+        chevron(g, 15, bounds.getCentreY()-4, 3, pi);
+        chevron(g, 15, bounds.getCentreY()+5, 3, 0);
     }
     else
     {
@@ -132,7 +145,7 @@ void VocalisLookAndFeel::drawLinearSlider(juce::Graphics& g, int x, int y, int w
                                           float, float, juce::Slider::SliderStyle, juce::Slider& s)
 {
     const float mid = float(y) + float(h)*0.5f;
-    g.setColour(line);
+    g.setColour(divider);
     g.fillRoundedRectangle(float(x), mid-3, float(w), 6, 3);
     g.setColour(ink);
     g.fillRoundedRectangle(float(x), mid-3, juce::jmax(0.0f,pos-float(x)), 6, 3);
@@ -146,9 +159,9 @@ void VocalisLookAndFeel::positionComboBoxText(juce::ComboBox& b, juce::Label& la
 {
     const float k = juce::jlimit(0.8f,1.4f,juce::jmin(float(b.getHeight()) / 40.0f,
                                   float(b.getWidth()) / (b.getName() == "Scale" ? 189 : b.getName() == "Key" ? 112 : 212)));
-    const int left = juce::roundToInt((b.getName() == "Scale" ? 59.0f : b.getName() == "Key" ? 46.0f : 42.0f)*k);
+    const int left = juce::roundToInt((b.getName() == "Scale" ? 65.0f : b.getName() == "Key" ? 53.0f : 48.0f)*k);
     label.setBorderSize(juce::BorderSize<int>(0));
-    label.setBounds(left, 0, juce::jmax(0,b.getWidth()-left-juce::roundToInt(27*k)),b.getHeight());
+    label.setBounds(left, 1, juce::jmax(0,b.getWidth()-left-juce::roundToInt(27*k)),b.getHeight());
     label.setFont(font(17.5f*k,true));
 }
 
@@ -166,11 +179,11 @@ void VocalisLookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, 
     if (b.getName() == "Preset")
     {
         g.setColour(ink);
-        for (int i = -1; i <= 1; ++i) g.fillRoundedRectangle(16*k, area.getCentreY()+i*5*k-1, 14*k, 2*k, k);
+        for (int i = -1; i <= 1; ++i) g.fillRoundedRectangle(19*k, area.getCentreY()+i*5*k-1, 14*k, 2*k, k);
     }
     else
-        text(g,b.getName(),area.withTrimmedLeft(12*k),15.0f*k,muted,false,false,juce::Justification::centredLeft);
-    chevron(g,float(width)-17*k, area.getCentreY(),4*k,0);
+        text(g,b.getName(),area.withTrimmedLeft(16*k),15.5f*k,muted,false,false,juce::Justification::centredLeft);
+    chevron(g,float(width)-(b.getName()=="Preset" ? 22 : 20)*k, area.getCentreY(),4*k,0);
     keyline(g,area,b.hasKeyboardFocus(true));
 }
 
@@ -204,10 +217,18 @@ void VocalisLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& b, 
         g.setColour(b.getToggleState() ? orange : ink);
         g.strokePath(icon,juce::PathStrokeType(2*k));
         g.drawLine(x,y-9*k,x,y+k,2*k);
-        text(g,"Bypass",area.withTrimmedLeft(35*k).withTrimmedRight(6*k),
-             17*k,b.getToggleState()?paper:ink,true);
+        text(g,"Bypass",area.withTrimmedLeft(40*k),
+             16.5f*k,b.getToggleState()?paper:ink,true,false,juce::Justification::centredLeft);
     }
     else chevron(g, area.getCentreX(), area.getCentreY(), 4.5f, b.getName()=="Previous preset" ? 0.5f*pi : -0.5f*pi);
+}
+
+void VocalisLookAndFeel::drawCornerResizer(juce::Graphics& g,int width,int height,bool over,bool down)
+{
+    const auto w = float(width), h = float(height);
+    g.setColour(over || down ? warm : juce::Colour(0xff86867e));
+    for (int j=0;j<3;++j)
+        g.drawLine(w*(0.06f+0.22f*j),h*0.82f,w*0.82f,h*(0.06f+0.22f*j),1.0f);
 }
 
 juce::Font VocalisLookAndFeel::getPopupMenuFont() { return font(17); }

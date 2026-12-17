@@ -1,4 +1,4 @@
-﻿param(
+param(
     [string]$Destination = '',
     [string]$BuildDirectory = 'build',
     [string]$CTestPath = ''
@@ -30,8 +30,12 @@ foreach ($name in @('README.md','THIRD_PARTY_NOTICES.md','LICENSE.txt','LICENSES
 }
 $packageDocs = Join-Path $target 'docs'
 New-Item -ItemType Directory -Path $packageDocs | Out-Null
-foreach ($name in @('ReleaseChecklist.md','ReleaseCandidate.md','CurrentAudit.md')) {
+foreach ($name in @('ReleaseChecklist.md','ReleaseCandidate.md','CurrentAudit.md','UIRedesign.md')) {
     Copy-Item -LiteralPath (Join-Path $projectRoot "docs/$name") -Destination $packageDocs
+}
+$images = New-Item -ItemType Directory -Path (Join-Path $packageDocs 'screenshots')
+foreach ($name in @('design-airy.png','design-idle.png')) {
+    Copy-Item -LiteralPath (Join-Path $projectRoot "docs/screenshots/$name") -Destination $images.FullName
 }
 $lines = Get-ChildItem -LiteralPath $target -File -Recurse | Sort-Object FullName | ForEach-Object {
     '{0}  {1}' -f (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash, $_.FullName.Substring($target.Length+1).Replace('\','/')
@@ -50,4 +54,3 @@ $checksumLines += @("$zipHash  $zipName", "$binaryHash  $moduleName")
 $checksumLines | Set-Content -LiteralPath $sums -Encoding ASCII
 Write-Output "ZIP SHA-256: $zipHash"
 Write-Output "Module SHA-256: $binaryHash"
-

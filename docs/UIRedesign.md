@@ -1,80 +1,33 @@
-# Phase 8: Frutiger Aero interface
+# VOCALIS studio editor
 
-The editor now uses translucent mint glass panels, aqua accents, soft reflections,
-glossy bubble knobs and pill-shaped preset buttons. VOCALIS and Vocal Shaping
-Engine remain the brand. The central Pitch Orb sits above TUNE, VOICE and HUMANIZE;
-the nine preset capsules and Input / Dry/Wet / Output / Bypass sit underneath.
-Note Transition remains accessible in TUNE alongside the requested controls.
+The editor uses native JUCE controls and the same 18 processor parameters as the original plugin. The original audio path, preset values, VST3 identifiers, latency and saved state are unchanged. All artwork ships inside the plugin.
 
-## Components and resizing
+The [idle](screenshots/design-idle.png) and [Airy](screenshots/design-airy.png) images are design references. The Windows job also renders the actual editor with JUCE. Its layout test uses a repeatable pitch phrase so the trace can be reviewed without connecting a microphone.
 
-`Source/ui/VocalisTheme.h` centralizes palette, fonts, spacing, corner radii,
-gradients, reflections and soft shadow drawing. `VocalisLookAndFeel` applies the
-shared style to rotary/linear sliders, combo boxes, menus and tooltips.
-`BubbleKnob`, `BubbleButton`, `PresetCapsule`, `PitchOrb`, `SectionPanel`,
-`LevelMeter` and `BloomControl` are reusable components in `Source/ui/`.
+## Compare the two states
 
-`PluginEditor` uses shared grid-cell and labelled-control calculations, relative
-panel geometry and JUCE resize constraints. Default size is 1120 x 900 logical
-pixels; limits are 1000 x 800 through 1600 x 1200. All 18 parameter controls remain
-attached to the existing APVTS parameters. Presets still use the existing manager;
-a matching preset glows, and manual edits remain possible (otherwise Custom).
-Double-click restores a parameter's default; editable numeric fields and tooltips
-remain available.
+| State | How to reproduce it | What to check |
+| --- | --- | --- |
+| New instance | Insert the effect on a clean mixer track | The selector reads Custom, key C, scale Chromatic. Correction is zero. The display explains how to start tracking. |
+| Portfolio cover | Select A, Minor and Airy. Play a solo vocal. | The input pitch display follows the vocal. Correction reads 55%, Retune 35%, Transition 60%, Hardness 0% and Bloom 75%. |
+| Interactive example | Select Natural in A minor | Correction reads 65%, Retune 40%, Transition 55%, Hardness 0% and Bloom 15%. |
+| Preset comparison | Step through Natural, Pop and Hard Tune | Correction moves from 65% to 95% to 100%. The key and scale stay in place. |
+| Editing | Change a dial, then restore its original value | The selector shows Custom until the parameters match a preset again. |
+| Bypass and idle | Toggle Bypass, then stop playback | Bypass clears the trace. When playback stops, the previous phrase scrolls away and the meters fall to silence. |
 
-The orb displays the existing detector's INPUT note and signed cents relative to
-A4 = 440 Hz, e.g. A3 / -07. It shows -- when correction/detection is inactive or
-unvoiced. It does not simulate detection or claim to show corrected output pitch.
-The screenshots inject a known test frequency into the display component only.
+Drag a dial up or down. Hold Shift for finer adjustment. Use the value field for precise entry. Double-click a dial for the parameter default. Tab moves between controls. Arrow keys change values, Shift with an arrow uses the smallest step, Enter edits the field, and Home and End select the limits. Input and Output have editable dB fields with drag handles. The segmented bars display the actual peaks.
 
-## Audio and UI separation
+## Native implementation
 
-No parameter IDs, ordering, ranges, defaults, preset values, state schema or DSP
-algorithms changed. SHA-256 comparison confirmed all 13 files under Source/dsp
-and Source/presets are byte-identical to the pre-redesign versions.
+- The reference canvas is 1120 × 800. The editor accepts 900 × 700 through 1600 × 1200. Components use scaled edges and circular controls use the shorter dimension.
+- The wordmark and Bloom symbol are SVG assets. The dial faces come from the design artwork. The pointers, scales and arcs are drawn independently at the current parameter values.
+- The monitor reads the input detector at 25 Hz on the message thread. Timestamps determine the four-second window. Gaps have no interpolated notes. The highlighted note is the input, before pitch correction and transposition.
+- The comparison table calls the existing BloomMapping function. The effective column is read-only. It never writes to host parameters. Humanize, Vibrato and Smoothness require automatic correction to affect pitch. Formant remains independent.
+- The input meter reads the signal before input gain. The output meter follows the blend, output gain and bypass.
+- Host controls retain their parameter IDs and automation ranges. Transition, Hardness and Preserve are the shorter editor names for Note Transition, Natural / Hard and Formant Preserve.
 
-The only callback additions are input/output absolute peak accumulation and
-lock-free atomic telemetry stores. Meters consume those values on the message
-thread. They do not feed audio processing; the display may miss an occasional
-peak during a producer/consumer race. These are lightweight visual peak meters,
-not calibrated loudness or true-peak meters. No callback locks, allocations,
-logging, file access or component access were added.
+## Checking a build
 
-One message-thread timer polls at 20 Hz. Orb text repaints only when its displayed
-note/cents change, meters decay and repaint when their level changes, and preset
-buttons update when their matching state changes. Glow is static; there is no
-continuous animated background or audio-thread drawing.
+The Windows editor review job builds the VST3 and test host, renders the editor, then runs the release tests and checks bundle integrity. Download the native layouts and the Windows review archive from the same successful run. The earlier release installer still contains the original UI.
 
-## Verification
-
-Release VST3 and test targets are built with MSVC for Windows x64.
-`Tests/UiTests.cpp` checks all 27 interactive controls at 1000 x 800, 1120 x 900,
-1600 x 1200 and 1450 x 850: controls stay within the editor and do not overlap.
-It checks real note/cents conversion and inactive display, and exports snapshots.
-The minimum, default and maximum layouts were visually inspected.
-
-A saved pre-redesign Phase 7 VST3 in build/phase8-baseline/Vocalis.vst3 is loaded
-through JUCE's VST3 host. Across all nine presets at 44.1, 48 and 96 kHz, the new
-processor with its editor open produces sample-exact output versus that binary
-for stereo harmonic signals (100 blocks of 511 samples per case). Host latency
-also matches. Tested new-processor callbacks allocate no C++ memory. This is a
-synthetic regression comparison, not a new subjective listening evaluation.
-The historical binary comparison explicitly skips on clean checkouts where that
-local baseline is absent; layout and the existing DSP tests still run.
-
-The full suite retains mono/stereo, variable-buffer, state restore, automation,
-pitch/formant/correction/humanizer/Bloom, all-presets, dry/wet, bypass, allocation
-and VST3 loading checks. Logs: build/phase8-build.log, build/phase8-ui-tests.log,
-and build/phase8-tests.log. Snapshots: build/Vocalis-ui-WIDTHxHEIGHT.png.
-
-Latency remains LIVE: 2180 samples at 44.1 kHz, 2368 at 48 kHz and 4672 at 96 kHz
-(about 49 ms). This UI change makes no latency or audio-quality claim.
-
-FL Studio interaction itself has not been exercised in this automated pass.
-After installing, reopen an existing project, confirm parameter automation and
-preset recall, resize the editor, edit numeric values and verify the Pitch Orb
-with correction enabled on a vocal. Existing README build/install steps apply.
-
-Updated bundle: build/Vocalis_artefacts/Release/VST3/Vocalis.vst3.
-
-Final Release CTest result: 100% passed, 0 failed (103.18 seconds). Archived full output: [Phase8Tests.txt](measurements/Phase8Tests.txt). Preview: [Phase8UI.png](measurements/Phase8UI.png).
+For a DAW check, open a copy of a session that uses the previous plugin, confirm its parameter values and automation lanes, and compare bypass at the same latency. Exercise the preset selector and Bloom while playing a vocal. Resize the editor, save a new copy, close it and reopen it. Check the readouts and play the automation again.

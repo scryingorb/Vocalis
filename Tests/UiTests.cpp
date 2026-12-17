@@ -47,6 +47,11 @@ void layoutTests()
     table.update({20,30,50,-1},0);
     check(table.effectiveValues()==BloomReadout::Values{20,30,50,-1},"Macro changed base values");
 
+    table.update({60,70,65,.75f},75);
+    const auto airy=table.effectiveValues();
+    check(VocalisTheme::percent(airy[0])=="78%" && VocalisTheme::percent(airy[1])=="81.3%"
+          && VocalisTheme::percent(airy[2])=="79.4%" && VocalisTheme::signedValue(airy[3]," st")=="+1.31 st",
+          "Airy comparison must match the reference display");
     VocalisAudioProcessor p;
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
     check(editor->isResizable(),"Editor not resizable");
@@ -66,6 +71,8 @@ void layoutTests()
         if(child->getComponentID()==ParameterIDs::bloom) bloom=dynamic_cast<StudioSlider*>(child);
     }
     check(menu && bloom,"Missing Bloom or preset");
+    check(bloom->getValueFromText("+13.5%")==13.5 && bloom->getValueFromText("13,5")==13.5
+          && bloom->getValueFromText("")==bloom->getValue(),"Numeric entry failed");
     menu->setSelectedId(1,juce::sendNotificationSync);
     check(p.presets.activeIndex()==0 && std::abs(bloom->getValue()-15)<0.01,"Factory slider attachment");
     const float base=p.parameters.getRawParameterValue(ParameterIDs::humanize)->load();
@@ -79,17 +86,25 @@ void layoutTests()
     {
         if(auto* plot=dynamic_cast<PitchHistory*>(child))
         {
-            // Deterministic vocal phrase for screenshot tests only.
+            // Sample the design's test melody at the real display rate, ending on G3.
+            // The production editor always gets its pitch from the input detector.
+            constexpr int notes[]={57,60,59,57,55,57,59,60,64,62,60,59,57};
+            constexpr double tau=juce::MathConstants<double>::twoPi;
             for(int n=0;n<=100;++n)
             {
-                const double t=double(n)/100.0;
-                const double m=57+7*std::pow(std::sin(t*juce::MathConstants<double>::pi),2)
-                               +0.21*std::sin(t*114.0)+0.08*std::cos(t*55.0);
-                plot->update(t*4,float(440*std::pow(2.0,(m-69)/12)),true,false);
+                const double t=3.07-(100-n)*0.04;
+                const double u=std::fmod(t+8.0,8.0)*1.5;
+                const int i=int(u);
+                const double r=juce::jlimit(0.,1.,(u-i-.71)/.28);
+                const double midi=notes[i]+(notes[i+1]-notes[i])*r*r*(3-2*r)
+                    +.215*std::sin(t*tau*4.75+.32*std::sin(t*tau*2.25))
+                    +.105*std::sin(t*tau*1.125)+.04*std::cos(t*tau*11)+.04;
+                plot->update(t,float(440*std::pow(2.0,(midi-69)/12)),true,false);
             }
-            check(plot->pointCount()==101,"Unexpected history size");
+            check(plot->pointCount()==101 && plot->noteText()=="G3","Unexpected reference phrase");
         }
-        if(auto* bar=dynamic_cast<LevelMeter*>(child)) bar->setPeak(.102f);
+        if(auto* bar=dynamic_cast<LevelMeter*>(child))
+            bar->setPeak(bar->getName().startsWith("Input") ? .164f : .046f);
     }
     for(auto size:{juce::Point<int>{900,700},{1000,750},{1000,800},{1120,800},{1120,900},{1600,1200},{1450,850},{900,1200},{1600,700}})
     {
@@ -178,4 +193,77 @@ void runUiTests()
 {
     layoutTests();unchangedAudioTests();
     std::cout<<"PASS: studio layouts, pitch history, meters and Bloom\n";
+}
+
+/** Compare the shipped plugin wrappers through the same host, independently of the
+    source-level rendering tests above. Use full bundle paths, not the inner DLL. */
+void compareEditorBuilds(const juce::String& before, const juce::String& after)
+{
+    check(before!=after,"Two distinct VST3 bundles are required");
+    juce::VST3PluginFormat format;
+    auto openPlugin=[&](const juce::String& path)
+    {
+        juce::OwnedArray<juce::PluginDescription> types;
+        format.findAllTypesForFile(types,path);
+        check(types.size()==1,"Could not discover comparison plugin");
+        juce::String error;
+        auto plugin=format.createInstanceFromDescription(*types[0],48000,511,error);
+        check(plugin!=nullptr,"Could not instantiate comparison plugin");
+        check(plugin->getParameters().size()==18,"VST3 parameter count changed");
+        return plugin;
+    };
+    const auto original=openPlugin(before);
+    const auto redesigned=openPlugin(after);
+    VocalisAudioProcessor controls;
+    for(int i=0;i<18;++i)
+    {
+        const auto name=original->getParameters()[i]->getName(128);
+        check(name==redesigned->getParameters()[i]->getName(128),"Host parameter order changed");
+        check(name==controls.getParameters()[i]->getName(128),"Preset to host mapping changed");
+    }
+    for(double rate : {44100.,48000.,88200.,96000.})
+    {
+        for(size_t index=0;index<PresetManager::factoryCount;++index)
+        {
+            controls.presets.apply(index);
+            for(int i=0;i<18;++i)
+            {
+                const auto value=controls.getParameters()[i]->getValue();
+                original->getParameters()[i]->setValueNotifyingHost(value);
+                redesigned->getParameters()[i]->setValueNotifyingHost(value);
+            }
+            original->prepareToPlay(rate,511);
+            redesigned->prepareToPlay(rate,511);
+            original->reset();
+            redesigned->reset();
+            check(original->getLatencySamples()==redesigned->getLatencySamples(),"Host latency changed");
+            juce::AudioBuffer<float> a(2,511), b(2,511);
+            juce::MidiBuffer midi;
+            double energy=0;
+            for(int block=0;block<100;++block)
+            {
+                for(int ch=0;ch<2;++ch)
+                    for(int i=0;i<511;++i)
+                    {
+                        const double phase=juce::MathConstants<double>::twoPi*(block*511+i)*(ch==0?225:330)/rate;
+                        const float x=float(.08*std::sin(phase)+.025*std::sin(phase*2));
+                        a.setSample(ch,i,x);
+                        b.setSample(ch,i,x);
+                    }
+                original->processBlock(a,midi);
+                redesigned->processBlock(b,midi);
+                for(int ch=0;ch<2;++ch)
+                    for(int i=0;i<511;++i)
+                    {
+                        const auto sample=a.getSample(ch,i);
+                        check(std::isfinite(sample) && sample==b.getSample(ch,i),"Audio output differs from the previous editor");
+                        energy+=sample*sample;
+                    }
+            }
+            check(energy>0.01,"Comparison produced silence");
+            original->releaseResources();
+            redesigned->releaseResources();
+        }
+        std::cout<<"PASS: matching audio samples and latency for all nine factory presets at "<<rate<<" Hz\n";
+    }
 }

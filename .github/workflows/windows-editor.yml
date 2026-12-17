@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: vocalis-editor-${{ github.ref }}
@@ -47,6 +48,31 @@ jobs:
           path: build/Vocalis-*.png
           if-no-files-found: warn
           retention-days: 14
+      - name: Compare audio with the pre-redesign VST3 while its review build is available
+        if: github.repository == 'scryingorb/Vocalis'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Only use the known Windows baseline built from commit 067ab6cd.
+          if ([DateTime]::UtcNow -ge [DateTime]'2026-12-31T10:16:35Z') {
+            Write-Output 'Reference artifact expired. Use --compare-vst3 with a saved baseline.'
+            exit 0
+          }
+          $archive = Join-Path $env:RUNNER_TEMP 'vocalis-original.zip'
+          gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/17104195939/zip" > $archive
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot fetch reference package.' }
+          if ((Get-FileHash -LiteralPath $archive).Hash -ne '03c129e0d2f1f82116e9da1c1355bdcd6a65b8dea638d42c43022c732523034a') {
+            throw 'Reference archive checksum failed.'
+          }
+          $dir = Join-Path $env:RUNNER_TEMP 'vocalis-original'
+          Expand-Archive -LiteralPath $archive -DestinationPath $dir
+          $before = Join-Path $dir 'Vocalis.vst3'
+          $module = Join-Path $before 'Contents/x86_64-win/Vocalis.vst3'
+          if ((Get-FileHash -LiteralPath $module).Hash -ne 'AB931935D6696BC08531DC822D5B6DEDBC4AB65407B888D1E4A4E92AC8EF2093') {
+            throw 'Unexpected VST3 baseline.'
+          }
+          $after = (Resolve-Path -LiteralPath 'build/Vocalis_artefacts/Release/VST3/Vocalis.vst3').Path
+          ./build/VocalisTests_artefacts/Release/VocalisTests.exe --compare-vst3 $before $after
       - name: Run regression suite and verify VST3 bundle
         run: ./tools/PackageRelease.ps1 -Destination dist/Vocalis-Editor-Review -BuildDirectory build
       - name: Save verified Windows build for review

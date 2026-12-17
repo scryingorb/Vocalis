@@ -12,8 +12,9 @@ Vocalis shapes monophonic vocals through pitch correction, independent pitch/for
 - Monophonic automatic correction: C through B, Major, natural Minor, Chromatic.
 - Humanize, vibrato preservation, drift and transition controls; Bloom macro.
 - Nine editable factory presets, host automation and project state restoration.
-- Resizable green/mint/aqua interface down to 900x700, keyboard Tab navigation,
-  Pitch Orb and input/output meters.
+- Native 1120 × 800 editor, resizable from 900 × 700 to 1600 × 1200.
+- Four seconds of input pitch, segmented peak meters and a live comparison
+  of the four base values affected by Bloom.
 - Aligned Dry/Wet and bypass; accurate fixed host latency compensation.
 
 LIVE is the default and the mode used by the plugin. QUALITY remains functional
@@ -28,14 +29,25 @@ fields. ZIP and installer packaging share regression and bundle-integrity checks
 A local review installer was built and validated; the published 1.0.0 download
 has not been replaced with these changes.
 
-## UI Preview
+## Studio editor review
 
-**Source-generated UI preview - not an actual application screenshot.**
-Reconstructed from the UI source and supplied logo using static SVG rendering,
-showing the default idle interface at 2x resolution (2240 x 1800). The application
-was not launched; font rasterization and gradients may differ slightly at runtime.
+![VOCALIS design reference with the Airy preset in A minor](docs/screenshots/design-airy.png)
 
-![Vocalis source-generated UI preview](docs/screenshots/main-interface.png)
+The picture is the design reference with simulated input. The [idle design](docs/screenshots/design-idle.png)
+shows the default state. For actual JUCE renders, open a successful [Windows editor review](https://github.com/scryingorb/Vocalis/actions/workflows/windows-editor.yml) and download **Vocalis-Native-Layouts**.
+Choose **Vocalis-Windows-x64-Review** from the same run for the complete Windows VST3.
+The older 1.0.0 installer contains the earlier editor.
+
+Start with **Natural** in A minor for the interactive concept's settings, or **Airy**
+for the orange dial at 75%. Play a single vocal. The monitor follows the incoming
+pitch before correction and manual transposition. With Correction at zero,
+the detector is off. The meter bars respond to real audio levels.
+
+Drag a dial vertically. Hold Shift for fine control, double-click to reset, or
+type a value in the field below it. With a control focused, use the arrow keys
+to adjust it or Enter to edit its readout. The song key and scale stay in place
+when you step through presets. A change to a sound parameter displays **Custom**
+until the settings match a factory sound again.
 
 ## Technologies
 
@@ -47,12 +59,11 @@ Windows 10/11 x64, a Windows x64 VST3 host, and Microsoft Visual C++ v14 x64
 runtime. Install the supported [Microsoft Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
 if needed. No separate JUCE or Signalsmith DLL or online service is required.
 An ASIO audio interface is recommended for monitoring; its driver belongs to
-FL Studio, not the plugin. The installer is unsigned. Download [Vocalis 1.0.0 Setup from the GitHub release](https://github.com/scryingorb/Vocalis/releases/tag/v1.0.0); run it with administrator approval. See [installer instructions](installer/README.md).
+FL Studio. The review build is unsigned and retains the existing plugin identity.
+A host may load the old editor if there are two copies in its scan paths.
 
-The GitHub release provides an installer and checksums, not the portable ZIP described below. The following manual-install steps apply only if you have built or obtained the local ZIP.
-
-1. Close the host before replacing Vocalis.
-2. Extract `Vocalis-1.0.0-Windows-x64.zip`.
+1. Close the host. Back up any existing Vocalis.vst3 outside the scan paths.
+2. Extract the complete **Vocalis-Windows-x64-Review** archive.
 3. Copy the **complete outer directory** `Vocalis.vst3` into
    `C:\Program Files\Common Files\VST3`. Administrator access may be required.
 4. Retain the included README, notices and LICENSES. Do not copy only the inner
@@ -122,12 +133,12 @@ Package: `dist/Vocalis-1.0.0-Windows-x64.zip`; checksums: `dist/SHA256SUMS.txt`.
 | Bypass | Smoothed aligned bypass; does not remove plugin latency |
 | Pitch | -12 to +12 semitones, fractional values supported |
 | Formant | -6 to +6 semitones of vocal envelope character |
-| Formant Preserve | 0–100% compensation for timbre changes caused by pitch shift |
+| Preserve (Formant Preserve) | 0–100% compensation for timbre changes caused by pitch shift |
 | Key / Scale | Allowed notes for automatic correction; Minor means natural minor |
 | Correction | 0–100% tuning strength; zero disables correction |
 | Retune | Higher values follow the tuning target faster |
-| Note Transition | Softens movement between targets |
-| Natural / Hard | Higher values produce tighter, more obvious instantaneous tuning |
+| Transition (Note Transition) | Softens movement between targets |
+| Hardness (Natural / Hard) | Higher values produce tighter, more obvious instantaneous tuning |
 | Humanize | Preserves movement and softens centering/transitions |
 | Vibrato | Retains natural input vibrato during correction |
 | Drift | Retains subtle bounded input-derived slow variation; not random noise |
@@ -141,12 +152,12 @@ intentional independent shift. Large changes can sound artificial.
 Choose the vocal's key/scale, keep manual Pitch/Formant at zero and Preserve at
 100%, then raise Correction. A gentle starting point is Correction 70%, Retune
 40%, Note Transition 60%, Natural/Hard 0%. For obvious hard tuning try 100%,
-100%, 0%, 100% respectively. Reference tuning is A4=440 Hz. The Pitch Orb shows
+100%, 0%, 100% respectively. Reference tuning is A4=440 Hz. The monitor shows
 input pitch when correction is enabled. Manual Pitch transposes the corrected
 result. Detection follows the left channel for stereo; use mono for right-only
 vocals. Humanize refinements need correction enabled to affect tuning.
 
-Bloom is not another Dry/Wet control. It changes effective control values while
+The Bloom table shows the effective control values while
 the individual knobs retain their editable base values. It adds up to +0.75 st
 of formant character. Bloom does not change gain.
 
@@ -154,7 +165,7 @@ of formant character. Bloom does not change gain.
 
 Natural, Pop, Hard Tune, Feminine, Deep, Airy, Robot, Cartoon and Monster use
 normal plugin parameters. Key/Scale remain unchanged during recall. Edit any
-control after loading; matching capsules glow, otherwise the sound is Custom.
+control after loading; the selector displays the matching sound or Custom.
 Project save/reload restores parameter values and the matching indication.
 Processing quality is independent of creative preset choice.
 

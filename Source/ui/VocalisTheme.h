@@ -5,7 +5,7 @@
 namespace VocalisTheme
 {
 using Rect = juce::Rectangle<float>;
-inline const juce::Colour ink {0xff20201e}, muted {0xff565650}, line {0xffafafa8},
+inline const juce::Colour ink {0xff20201e}, muted {0xff565650}, divider {0xffafafa8},
     orange {0xffff501b}, warm {0xffe04715}, paper {0xfff4f3ed}, focus {0xffad360f};
 
 inline juce::Font font(float pixels, bool bold = false, bool mono = false)
@@ -25,13 +25,13 @@ inline void text(juce::Graphics& g, const juce::String& message, Rect area, floa
 
 inline juce::String percent(double value)
 {
-    const int tenths = juce::roundToInt(value * 10.0);
+    const int tenths = int(std::lround(value * 10.0));
     return juce::String(tenths / 10.0, tenths % 10 == 0 ? 0 : 1) + "%";
 }
 
 inline juce::String signedValue(double value, const char* unit)
 {
-    const int hundredths = juce::roundToInt(value * 100.0);
+    const int hundredths = int(std::lround(value * 100.0));
     return (hundredths > 0 ? "+" : "") + juce::String(hundredths / 100.0, 2) + unit;
 }
 
@@ -47,12 +47,14 @@ inline void keyline(juce::Graphics& g, Rect r, bool focused)
 inline void well(juce::Graphics& g, Rect r, bool hover, bool down)
 {
     r = r.reduced(1);
-    g.setGradientFill(juce::ColourGradient(down ? line : (hover ? juce::Colours::white : juce::Colour(0xfff8f8f5)),
+    g.setGradientFill(juce::ColourGradient(down ? divider : (hover ? juce::Colours::white : juce::Colour(0xfff8f8f5)),
                                           0, r.getY(), down ? paper : juce::Colour(0xffe6e5e0),
                                           0, r.getBottom(), false));
     g.fillRoundedRectangle(r, 6);
-    g.setColour(hover ? muted : juce::Colour(0xffacabA5));
+    g.setColour(hover ? muted : juce::Colour(0xffacaba5));
     g.drawRoundedRectangle(r, 6, 1);
+    g.setColour(juce::Colours::white.withAlpha(0.72f));
+    g.drawRoundedRectangle(r.reduced(1), 5.5f, 1);
 }
 
 inline void chevron(juce::Graphics& g, float x, float y, float size, float angle)

@@ -26,7 +26,7 @@ void LevelMeter::paint(juce::Graphics& g)
     const float step = (r.getWidth()-4)/38;
     for (int i=0;i<38;++i)
     {
-        g.setColour(juce::Colour(i>=lit ? 0xff4d4d47 : i==37 ? 0xffff4822 : i>=30 ? 0xffffa341 : 0xffffdb99));
+        g.setColour(juce::Colour(i>=lit ? 0xff4d4d47 : i>=36 ? 0xffff4822 : i>=30 ? 0xffffa341 : 0xffffdb99));
         g.fillRoundedRectangle(2.8f+step*i,2,step-1.55f,r.getHeight()-4,0.7f);
     }
 }
@@ -55,20 +55,21 @@ void BloomReadout::paint(juce::Graphics& g)
     const float w=float(getWidth()), sx=w/278, sy=float(getHeight())/148;
     const float k=juce::jmin(sx,sy);
     const auto right=juce::Justification::centredRight;
-    text(g,"BASE",{88*sx,0,76*sx,20*sy},14*k,muted,false,true,right);
-    text(g,"WITH BLOOM",{184*sx,0,94*sx,20*sy},14*k,muted,false,true,right);
+    text(g,"BASE",{88*sx,1*sy,76*sx,20*sy},12.8f*k,muted,false,true,right);
+    text(g,"WITH BLOOM",{184*sx,1*sy,94*sx,20*sy},12.8f*k,muted,false,true,right);
     constexpr const char* names[]={"Humanize","Vibrato","Smoothness","Formant"};
     for (size_t i=0;i<4;++i)
     {
         const auto y=(24+float(i)*32)*sy;
-        g.setColour(i==0?line:ink.withAlpha(0.16f));
+        g.setColour(i==0?divider:ink.withAlpha(0.16f));
         g.drawLine(0,y,w,y,0.85f*k);
         const auto stringFor = [i](float v) { return i==3 ? signedValue(v," st") : percent(v); };
-        text(g,names[i],{0,y,89*sx,32*sy},16*k,ink,false,false,juce::Justification::centredLeft);
-        text(g,stringFor(base[i]),{90*sx,y,76*sx,32*sy},16*k,muted,false,true,right);
-        g.setColour(muted);
+        text(g,names[i],{0,y+sy,89*sx,32*sy},16*k,ink,false,false,juce::Justification::centredLeft);
+        text(g,stringFor(base[i]),{90*sx,y+sy,76*sx,32*sy},14.5f*k,muted,false,true,right);
+        g.setColour(juce::Colour(0xff76746f));
         g.drawLine(178*sx,y+16*sy,190*sx,y+16*sy,k);
-        chevron(g,188*sx,y+16*sy,3*k,-juce::MathConstants<float>::halfPi);
-        text(g,stringFor(effective[i]),{196*sx,y,82*sx,32*sy},16*k,ink,true,true,right);
+        for (float sign : {-1.0f,1.0f})
+            g.drawLine(187*sx,y+16*sy+sign*3*k,190*sx,y+16*sy,1.1f*k);
+        text(g,stringFor(effective[i]),{196*sx,y+sy,82*sx,32*sy},15*k,ink,true,true,right);
     }
 }

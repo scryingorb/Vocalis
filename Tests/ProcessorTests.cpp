@@ -9,6 +9,7 @@ void runCorrectionTests();
 void runHumanizerTests();
 void runPresetTests();
 void runUiTests();
+void compareEditorBuilds(const juce::String&, const juce::String&);
 void runStabilityTests();
 void runUltraLiveTests();
 void runActiveLiveProbes();
@@ -68,6 +69,11 @@ int main(int argc, char** argv)
         if (argc > 1 && juce::String(argv[1]) == "--ultra-tests") { runUltraLiveTests(); return 0; }
         if (argc > 1 && juce::String(argv[1]) == "--live-study") { runLiveStudy(argc > 2 ? argv[2] : "phase11-study"); return 0; }
         if (argc > 1 && juce::String(argv[1]) == "--stability-tests") { runStabilityTests(); return 0; }
+        if (argc == 4 && juce::String(argv[1]) == "--compare-vst3")
+        {
+            compareEditorBuilds(argv[2],argv[3]);
+            return 0;
+        }
         if (argc > 1 && juce::String(argv[1]) == "--ui-tests") { runUiTests(); return 0; }
         if (argc > 1 && juce::String(argv[1]) == "--preset-tests") { runPresetTests(); return 0; }
         if (argc > 1 && juce::String(argv[1]) == "--humanizer-tests") { runHumanizerTests(); return 0; }

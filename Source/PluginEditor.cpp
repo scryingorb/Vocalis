@@ -20,7 +20,8 @@ double StudioSlider::getValueFromText(const juce::String& s)
 {
     const auto trimmed = s.trim().replaceCharacter(',', '.');
     if (!trimmed.containsAnyOf("0123456789")) return getValue();
-    return trimmed.getDoubleValue();
+    const auto value = trimmed.startsWithChar('+') ? trimmed.substring(1).trimStart() : trimmed;
+    return value.getDoubleValue();
 }
 
 bool StudioSlider::keyPressed(const juce::KeyPress& key)
@@ -225,28 +226,33 @@ void VocalisAudioProcessorEditor::paint(juce::Graphics& g)
     const auto box=[this](float x,float y,float w,float h){ return area(x,y,w,h).toFloat(); };
     const auto rule=[&](float x,float y,float x2,float y2,juce::Colour colour)
     {
-        const auto start=box(x,y,0,0), end=box(x2,y2,0,0);
+        const float sx=float(getWidth())/1120, sy=float(getHeight())/800;
         g.setColour(colour);
-        g.drawLine(start.getX(),start.getY(),end.getX(),end.getY(),k*0.9f);
+        g.drawLine(x*sx,y*sy,x2*sx,y2*sy,k*0.9f);
     };
-    g.fillAll(juce::Colour(0xffb2b1aa));
+    g.fillAll(juce::Colour(0xffe0dfda));
     const auto bounds=getLocalBounds().toFloat();
     g.setGradientFill(juce::ColourGradient(juce::Colours::white,0,0,juce::Colour(0xff74736d),0,bounds.getHeight(),false));
     g.fillRoundedRectangle(bounds,17*k);
+    juce::ColourGradient rim(juce::Colour(0xfffffefa),0,0,juce::Colour(0xffcfcec8),
+                             getWidth()*0.304f,getHeight(),false);
+    rim.addColour(0.5,juce::Colour(0xffdbdad3));
+    g.setGradientFill(rim);
+    g.fillRoundedRectangle(bounds.reduced(k).withTrimmedBottom(2*k),17*k);
     juce::ColourGradient plate(juce::Colour(0xfff3f2ec),bounds.getWidth()*0.15f,0,
                                juce::Colour(0xffdbdad3),bounds.getWidth()*0.32f,bounds.getHeight(),false);
     plate.addColour(0.25,juce::Colour(0xffe6e5df));
     plate.addColour(0.5,juce::Colour(0xffedede7));
     plate.addColour(0.75,juce::Colour(0xffe6e5df));
     g.setGradientFill(plate);
-    g.fillRoundedRectangle(bounds.reduced(2*k).withTrimmedBottom(3*k),15*k);
+    g.fillRoundedRectangle(bounds.reduced(3*k).withTrimmedBottom(3*k),15*k);
     g.setColour(juce::Colours::white.withAlpha(0.52f));
     g.drawRoundedRectangle(bounds.reduced(3*k).withTrimmedBottom(3*k),14*k,k);
 
     if (mark!=nullptr)
     {
-        mark->drawWithin(g,box(28,19,48,48),juce::RectanglePlacement::centred,1);
-        mark->drawWithin(g,box(801,315,24,24),juce::RectanglePlacement::centred,1);
+        mark->drawWithin(g,box(30,21,44,44),juce::RectanglePlacement::centred,1);
+        mark->drawWithin(g,box(802,316,22,22),juce::RectanglePlacement::centred,1);
     }
     if (wordmark!=nullptr) wordmark->drawWithin(g,box(84,29,161,28),juce::RectanglePlacement::centred,1);
     well(g,box(295,22,294,42),false,false);
@@ -258,15 +264,15 @@ void VocalisAudioProcessorEditor::paint(juce::Graphics& g)
         g.setColour(ink);
         g.setFont(font(14.5f*k,true).withExtraKerningFactor(0.09f));
         g.drawFittedText(title,area(x,y-14,start-x-6,20),juce::Justification::centredLeft,1);
-        rule(start,y-4,end,y-4,line);
+        rule(start,y-4.4f,end,y-4.4f,juce::Colour(0xffaaa9a1));
     };
-    heading("TUNING",39,332,118,734);
+    heading("TUNING",39,332,110,734);
     heading("VOICE",39,530,100,318);
-    heading("MOVEMENT",361,530,471,734);
+    heading("MOVEMENT",361,530,460,734);
     heading("BLOOM",836,332,902,1081);
-    rule(339,546,339,672,line);
-    rule(766,323,766,677,line);
-    rule(767,323,767,677,juce::Colours::white.withAlpha(0.63f));
+    rule(339.5f,546,339.5f,672,divider);
+    rule(766.5f,323,766.5f,677,divider);
+    rule(767.5f,323,767.5f,677,juce::Colours::white.withAlpha(0.63f));
     auto names=[&](const auto& knobs,float centre,float height)
     {
         for (const auto& knob:knobs)
@@ -276,15 +282,15 @@ void VocalisAudioProcessorEditor::paint(juce::Graphics& g)
                  height*k,ink,true);
         }
     };
-    names(tune,353,17);
+    names(tune,352,17);
     names(voice,556,16);
     names(movement,556,16);
 
-    rule(3,703,1117,703,line);
+    rule(3,703,1117,703,juce::Colour(0xffa5a59e));
     rule(3,704,1117,704,juce::Colours::white);
     g.setColour(juce::Colour(0x09262511));
-    g.fillRect(box(3,705,1114,86));
-    for (int x:{371,749}) rule(float(x),723,float(x),777,line);
+    g.fillRoundedRectangle(box(3,705,1114,91),10*k);
+    for (int x:{371,749}) rule(float(x),723,float(x),777,juce::Colour(0xffa5a49d));
     auto caption=[&](const StudioSlider& s,float x)
     {
         text(g,s.getName(),box(x,718,142,28),17*k,ink,true,false,juce::Justification::centredLeft);

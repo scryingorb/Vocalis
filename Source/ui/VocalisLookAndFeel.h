@@ -14,6 +14,7 @@ public:
     void positionComboBoxText(juce::ComboBox&, juce::Label&) override;
     void drawButtonBackground(juce::Graphics&, juce::Button&, const juce::Colour&, bool, bool) override;
     void drawButtonText(juce::Graphics&, juce::TextButton&, bool, bool) override;
+    void drawCornerResizer(juce::Graphics&, int, int, bool, bool) override;
     juce::Font getPopupMenuFont() override;
 private:
     juce::Image dials;
