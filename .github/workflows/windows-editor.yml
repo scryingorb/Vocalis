@@ -1,0 +1,58 @@
+name: Windows editor review
+
+on:
+  push:
+    branches: [codex/vocalis-studio-editor]
+    paths:
+      - 'Source/**'
+      - 'Tests/**'
+      - 'Assets/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/windows-editor.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vocalis-editor-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Fetch pinned JUCE sources
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: juce-framework/JUCE
+          ref: 29396c22c93392d6738e021b83196283d6e4d850
+          persist-credentials: false
+          path: external/JUCE
+      - name: Configure
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DVOCALIS_BUILD_TESTS=ON
+      - name: Compile VST3 and test host
+        run: cmake --build build --config Release --target VocalisTests --parallel 3
+      - name: Inspect native layouts
+        working-directory: build
+        run: ./VocalisTests_artefacts/Release/VocalisTests.exe --ui-tests
+      - name: Run regression suite and verify VST3 bundle
+        run: ./tools/PackageRelease.ps1 -Destination dist/Vocalis-Editor-Review -BuildDirectory build
+      - name: Save native editor renders
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Vocalis-Editor-Previews
+          path: build/Vocalis-*.png
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Save verified Windows build for review
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Vocalis-Windows-x64-Review
+          path: dist/Vocalis-Editor-Review/
+          if-no-files-found: error
+          retention-days: 14
