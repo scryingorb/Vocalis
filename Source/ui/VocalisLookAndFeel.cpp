@@ -105,7 +105,8 @@ void VocalisLookAndFeel::drawLabel(juce::Graphics& g, juce::Label& l)
         if (!l.isBeingEdited())
         {
             const bool macro = s->getComponentID() == "bloom";
-            const float k = float(l.getHeight()) / (gain(*s) ? 31 : macro ? 26 : s->isHorizontal() ? 25 : isSilver(*s) ? 22 : 24);
+            const float k = gain(*s) ? gainScale(l)
+                           : float(l.getHeight()) / (macro ? 26 : s->isHorizontal() ? 25 : isSilver(*s) ? 22 : 24);
             const float size = (macro ? 18.6f : isSilver(*s) ? 14.5f : gain(*s) || s->isHorizontal() ? 15.5f : 16.2f) * k;
             auto r = l.getLocalBounds().toFloat().reduced(1,0);
             if (gain(*s)) r = r.withTrimmedRight(9*k).translated(0,1*k);

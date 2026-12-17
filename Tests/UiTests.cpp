@@ -130,6 +130,18 @@ void layoutTests()
                     if(auto* valueField=dynamic_cast<juce::Label*>(sliderChild))
                     {
                         foundValueField=true;
+                        if (child->getComponentID()==ParameterIDs::inputGain || child->getComponentID()==ParameterIDs::outputGain)
+                        {
+                            const auto k=VocalisTheme::gainScale(*valueField);
+                            const auto font=VocalisTheme::font(juce::jlimit(12.f,23.f,15.5f*k),false,true);
+                            for (double limit : {-24.0,24.0})
+                            {
+                                juce::GlyphArrangement glyphs;
+                                glyphs.addLineOfText(font,slider->getTextFromValue(limit),0,0);
+                                check(glyphs.getBoundingBox(0,-1,true).getWidth() <= valueField->getWidth()-2-9*k,
+                                      "Gain digits or dB clipped at range limit");
+                            }
+                        }
                         check(valueField->isVisible()&&valueField->isEditable(),"Slider value field is not editable");
                         check(slider->getLocalBounds().contains(valueField->getBounds()),"Slider value field outside control");
                         check(valueField->getWidth()>=slider->getTextBoxWidth()

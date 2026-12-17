@@ -23,6 +23,13 @@ inline void text(juce::Graphics& g, const juce::String& message, Rect area, floa
     g.drawFittedText(message, area.toNearestInt(), align, 1, 0.72f);
 }
 
+// Gain text shares its box with the stepper. Tall and narrow windows must
+// scale the digits to the available width as well as the height.
+inline float gainScale(const juce::Label& label)
+{
+    return juce::jmin(float(label.getWidth()) / 96.0f, float(label.getHeight()) / 31.0f);
+}
+
 inline juce::String percent(double value)
 {
     const int tenths = int(std::lround(value * 10.0));
