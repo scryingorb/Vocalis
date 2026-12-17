@@ -1,4 +1,4 @@
-param([string]$IsccPath = '', [string]$BuildDirectory = 'build', [string]$OutputDirectory = 'dist', [string]$CTestPath = '')
+param([string]$IsccPath = '', [string]$BuildDirectory = 'build', [string]$OutputDirectory = 'dist', [string]$CTestPath = '', [long]$ReviewRunId = 0)
 $ErrorActionPreference = 'Stop'
 try {
     $root = Split-Path $PSScriptRoot -Parent
@@ -8,16 +8,24 @@ try {
     $cmakeText = Get-Content -LiteralPath (Join-Path $root 'CMakeLists.txt') -Raw
     if ($cmakeText -notmatch 'project\(Vocalis VERSION ([0-9]+\.[0-9]+\.[0-9]+)') { throw 'Missing product version.' }
     $version = $Matches[1]
-    $outputName = "Vocalis-$version-Setup.exe"
+    $outputName = "Vocalis-$version-Studio-Setup.exe"
     $output = Join-Path $outputRoot $outputName
     if (Test-Path -LiteralPath $output) { throw 'Installer exists; choose a new output directory rather than overwrite it.' }
-    $bundle = Join-Path $buildRoot 'Vocalis_artefacts/Release/VST3/Vocalis.vst3'
+    . (Join-Path $PSScriptRoot 'ReleaseValidation.ps1')
+    . (Join-Path $PSScriptRoot 'StudioBundle.ps1')
+    if ($ReviewRunId) {
+        $validation = Get-ReviewedStudioBundle $root $ReviewRunId
+        $bundle = $validation.Bundle
+    } else {
+        $bundle = Join-Path $buildRoot 'Vocalis_artefacts/Release/VST3/Vocalis.vst3'
+    }
     foreach ($relative in @('Contents/x86_64-win/Vocalis.vst3','Contents/Resources/moduleinfo.json','Contents/Resources/THIRD_PARTY_NOTICES.md','Contents/Resources/Licenses')) {
         if (-not (Test-Path -LiteralPath (Join-Path $bundle $relative))) { throw "Incomplete Release bundle: $relative" }
     }
     $module = Join-Path $bundle 'Contents/x86_64-win/Vocalis.vst3'
     if ((Get-Item $module).VersionInfo.ProductVersion -ne $version) { throw 'Binary version does not match CMake.' }
-    foreach ($relative in @('README.md','THIRD_PARTY_NOTICES.md','LICENSES','docs/ReleaseChecklist.md','docs/ReleaseCandidate.md')) {
+    Assert-StudioModule $root $module
+    foreach ($relative in @('README.md','THIRD_PARTY_NOTICES.md','LICENSES','docs/ReleaseChecklist.md','docs/ReleaseCandidate.md','docs/CurrentAudit.md','docs/UIRedesign.md','docs/screenshots/design-idle.png','docs/screenshots/design-airy.png')) {
         if (-not (Test-Path -LiteralPath (Join-Path $root $relative))) { throw "Missing documentation: $relative" }
     }
     if (-not (Test-Path (Join-Path $root 'LICENSE.txt'))) {
@@ -37,11 +45,12 @@ try {
     if (-not $IsccPath -or -not (Test-Path -LiteralPath $IsccPath)) {
         throw 'Inno Setup compiler not found. Install Inno Setup 6.3 or newer manually from https://jrsoftware.org/isdl.php, then rerun this script (or pass -IsccPath C:\path\ISCC.exe). Nothing was downloaded.'
     }
-    . (Join-Path $PSScriptRoot 'ReleaseValidation.ps1')
-    $validation = Test-VocalisRelease $root $buildRoot $CTestPath
+    if (!$ReviewRunId) { $validation = Test-VocalisRelease $root $buildRoot $CTestPath }
+    Assert-VocalisBundleUnchanged $bundle $validation.Hashes
+    Write-Output "Studio module SHA-256: $($validation.ModuleHash)"
     New-Item -ItemType Directory -Path $outputRoot -Force | Out-Null
     $started = [DateTime]::UtcNow
-    & $IsccPath "/DProductVersion=$version" "/DBundleSource=$bundle" "/O$outputRoot" (Join-Path $PSScriptRoot 'Vocalis.iss')
+    & $IsccPath "/DProductVersion=$version" "/DBundleSource=$bundle" "/DModuleHash=$($validation.ModuleHash)" "/O$outputRoot" (Join-Path $PSScriptRoot 'Vocalis.iss')
     if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
     if (-not (Test-Path $output) -or (Get-Item $output).Length -eq 0 -or (Get-Item $output).LastWriteTimeUtc -lt $started) { throw 'Fresh installer EXE was not created.' }
     # Inno pads the PE product-version string with spaces.
@@ -57,7 +66,7 @@ try {
     }
     $lines | Set-Content -LiteralPath $sums -Encoding ASCII
     Write-Output "Installer: $output"
-    Get-FileHash $output -Algorithm SHA256
+    Write-Output "Installer SHA-256: $((Get-FileHash -LiteralPath $output).Hash)"
     exit 0
 } catch {
     Write-Error $_ -ErrorAction Continue

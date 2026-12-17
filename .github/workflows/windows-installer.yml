@@ -1,0 +1,48 @@
+name: Windows Studio installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      review_run:
+        description: Successful Windows editor review run ID
+        type: string
+        required: true
+  push:
+    branches: [codex/vocalis-studio-installer]
+    paths: ['installer/**', '.github/workflows/windows-installer.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  installer:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compile setup from the verified Studio VST3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW_RUN: ${{ inputs.review_run }}
+        run: |
+          $id = $env:REVIEW_RUN
+          if (!$id) {
+            $id = gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/windows-editor.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id'
+          }
+          if ($id -notmatch '^[1-9][0-9]+$') { throw 'Missing successful Windows editor review.' }
+          ./installer/BuildInstaller.ps1 -ReviewRunId $id -OutputDirectory build/setup
+      - name: Test clean install, upgrade, installed file hashes and removal
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: ./installer/TestStudioSetup.ps1
+      - name: Upload tested installer and checksum
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Vocalis-Studio-Windows-x64-Setup
+          path: build/setup/
+          if-no-files-found: error
+          retention-days: 30
